@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pare-py"
+version = "0.0.1"
+description = "Deterministic, zero-config structural hygiene for Python."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "Abdul-Kader Jainoodien" }]
+
+[project.urls]
+Homepage = "https://github.com/pare-dev/pare-py"
+Specification = "https://github.com/pare-dev/pare-spec"
+
+[project.scripts]
+pare-py = "pare_py:main"
