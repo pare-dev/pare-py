@@ -128,7 +128,7 @@ class Report:
                 errors += 1
             elif diag.severity == "warning":
                 strong_warnings += 1
-            elif diag.severity == "note":
+            else:
                 weak_warnings += 1
             if diag.suppressed:
                 if diag.suppression_reason:

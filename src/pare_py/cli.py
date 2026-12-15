@@ -178,11 +178,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "check":
         config = _apply_cli_overrides(config, args)
-        index = build_repo_index(config, targets=target_paths)
-        diagnostics = run_all_rules(index, config)
-        if not args.no_baseline and config.baseline:
-            baseline_entries = load_baseline(config.root / config.baseline)
-            diagnostics = filter_baseline(diagnostics, baseline_entries)
+        try:
+            index = build_repo_index(config, targets=target_paths)
+            diagnostics = run_all_rules(index, config)
+            if not args.no_baseline and config.baseline:
+                baseline_entries = load_baseline(config.root / config.baseline)
+                diagnostics = filter_baseline(diagnostics, baseline_entries)
+        except ConfigError as exc:
+            print(f"pare-py: config error: {exc}", file=sys.stderr)
+            return 2
         report = Report(tool_version=__version__, spec_ref=SPEC_REF, diagnostics=diagnostics)
         if args.format == "json":
             sys.stdout.write(render_json(report))
@@ -225,15 +229,13 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{mod}: {', '.join(sorted(targets))}")
         return 0
 
-    if args.command == "baseline":
+    else:
         index = build_repo_index(config, targets=target_paths)
         diagnostics = run_all_rules(index, config)
         out_path = args.output or (config.root / (config.baseline or ".pare-baseline.json"))
         count = save_baseline(out_path, diagnostics)
         print(f"pare-py: wrote {count} baseline entry(ies) to {out_path}")
         return 0
-
-    return 2
 
 
 __all__ = ["main"]

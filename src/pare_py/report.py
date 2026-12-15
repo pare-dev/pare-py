@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from pare_py.config import ConfigError
 from pare_py.io_utils import atomic_write_text
 from pare_py.models import Diagnostic, Report
 
@@ -16,8 +17,10 @@ def load_baseline(path: Path) -> set[tuple[str, str, str]]:
         return set()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return set()
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ConfigError(f"Corrupted baseline file {path}: {exc}") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("entries", []), list):
+        raise ConfigError(f"Invalid baseline schema in {path}")
     entries: set[tuple[str, str, str]] = set()
     for item in data.get("entries", []):
         if isinstance(item, dict):

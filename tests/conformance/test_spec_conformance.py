@@ -81,6 +81,8 @@ def test_suppression_visibility_conformance() -> None:
         assert res.suppression_reason == exp["suppression_reason"]
         assert res.severity == exp["severity"]
         assert res.strength == exp["strength"]
+        if not exp["suppression_reason"]:
+            assert res.hint is not None
 
 
 def test_governance_locks_conformance(tmp_path: Path) -> None:

@@ -11,7 +11,7 @@ import platform
 import sys
 from typing import Any
 
-from pare_py.config import PareConfig
+from pare_py.config import ConfigError, PareConfig
 from pare_py.index import RepoIndex
 from pare_py.models import Diagnostic, SEVERITY_TO_STRENGTH, make_fingerprint, normalize_severity
 
@@ -147,6 +147,34 @@ def _eval_static_value(
                     return True, base_val.startswith(arg_val)
         return False, None
 
+    if (
+        isinstance(node, ast.BoolOp)
+        and isinstance(node.op, ast.Or)
+        and len(node.values) == 2
+        and not isinstance(node.values[1], ast.Constant)
+    ):
+        # Support DI fallback pattern: `platform_override or sys.platform`
+        ok_l, _ = _eval_static_value(node.values[0], env, aliases)
+        ok_r, right_val = _eval_static_value(node.values[1], env, aliases)
+        if not ok_l and ok_r and isinstance(right_val, str):
+            return True, right_val
+        return False, None
+
+    return False, None
+
+    if (
+        isinstance(node, ast.BoolOp)
+        and isinstance(node.op, ast.Or)
+        and len(node.values) == 2
+        and not isinstance(node.values[1], ast.Constant)
+    ):
+        # Support DI fallback pattern: `platform_override or sys.platform`
+        ok_l, _ = _eval_static_value(node.values[0], env, aliases)
+        ok_r, right_val = _eval_static_value(node.values[1], env, aliases)
+        if not ok_l and ok_r and isinstance(right_val, str):
+            return True, right_val
+        return False, None
+
     return False, None
 
 
@@ -255,7 +283,7 @@ def analyze_os_coverage_mask(
         return empty
     try:
         tree = ast.parse(source_path.read_text(encoding="utf-8"))
-    except (OSError, SyntaxError):
+    except (OSError, UnicodeDecodeError, ValueError, SyntaxError, RecursionError):
         return empty
 
     effective_env = build_default_env() if env is None else dict(env)
@@ -429,12 +457,12 @@ def run_coverage_rules(index: RepoIndex, config: PareConfig) -> list[Diagnostic]
 
     try:
         payload = json.loads(artifact_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return []
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ConfigError(f"Corrupted coverage artifact {artifact_path}: {exc}") from exc
 
-    files_data = payload.get("files", {})
+    files_data = payload.get("files") if isinstance(payload, dict) else None
     if not isinstance(files_data, dict):
-        return []
+        raise ConfigError(f"Invalid coverage artifact schema in {artifact_path}")
 
     env = build_default_env()
     env.update(config.coverage_env)

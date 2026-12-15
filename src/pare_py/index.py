@@ -483,7 +483,7 @@ def build_repo_index(
         try:
             source = fpath.read_text(encoding="utf-8")
             tree = ast.parse(source, filename=str(fpath))
-        except (OSError, SyntaxError):
+        except (OSError, UnicodeDecodeError, ValueError, SyntaxError, RecursionError):
             continue
 
         try:

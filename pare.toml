@@ -6,3 +6,9 @@ preset = "default"
 [governance]
 inline_config = "allow"
 require_suppression_reason = false
+
+[rules.coverage]
+project-floor = "error"
+file-floor = "error"
+project_min = 100.0
+file_min = 100.0

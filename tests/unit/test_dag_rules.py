@@ -1,0 +1,60 @@
+"""Unit tests for dependency topology rules (dag/*)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Callable
+
+
+def test_dag_import_cycle_and_type_checking_guard(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    write_files(
+        tmp_repo,
+        {
+            "src/pkg/a.py": "import pkg.b\n",
+            "src/pkg/b.py": "import pkg.a\n",
+        },
+    )
+    code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code == 1
+    assert any(d["rule_id"] == "dag/import-cycle" for d in json.loads(out)["diagnostics"])
+
+    write_files(
+        tmp_repo,
+        {
+            "src/pkg/b.py": "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import pkg.a\n",
+        },
+    )
+    code2, out2, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code2 == 0
+    assert not any(d["rule_id"] == "dag/import-cycle" for d in json.loads(out2)["diagnostics"])
+
+
+def test_dag_layer_violation_and_import_budget(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    write_files(
+        tmp_repo,
+        {
+            "pare.toml": (
+                "version = 1\n"
+                "[rules.dag]\nmax_transitive_imports = 0\n"
+                "[rules.dag.layers]\ncore = []\nui = ['core']\n"
+            ),
+            "src/pkg/core/__init__.py": "",
+            "src/pkg/ui/__init__.py": "",
+            "src/pkg/core/a.py": "import pkg.ui.b\n",
+            "src/pkg/ui/b.py": "X = 1\n",
+        },
+    )
+    code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code == 1
+    ids = {d["rule_id"] for d in json.loads(out)["diagnostics"]}
+    assert "dag/layer-violation" in ids
+    assert "dag/import-budget" in ids
