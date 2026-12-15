@@ -312,8 +312,8 @@ def discover_config_file(start: Path) -> Path | None:
             if isinstance(data.get("tool"), dict) and "pare" in data["tool"]:
                 return pyproject
         if parent == vcs_root:
-            break
-    return None
+            return None
+    return None  # pragma: no cover
 
 
 def _read_raw_toml(path: Path, seen: set[Path]) -> tuple[dict[str, Any], bool]:
@@ -484,14 +484,11 @@ def apply_inline_metadata(config: PareConfig, inline_raw: dict[str, Any]) -> Par
         for slug, level in sanitized["ext"].items():
             merged_cfg.rule_levels[f"python/{slug}"] = _validate_rule_level(level, f"python/{slug}")
     py_lang = sanitized.get("languages", {}).get("python", {})
-    if isinstance(py_lang, dict):
-        if isinstance(py_lang.get("rules"), dict):
-            _apply_rules_to_config(merged_cfg, py_lang["rules"])
-        if isinstance(py_lang.get("ext"), dict):
-            for slug, level in py_lang["ext"].items():
-                merged_cfg.rule_levels[f"python/{slug}"] = _validate_rule_level(
-                    level, f"python/{slug}"
-                )
+    if "rules" in py_lang:
+        _apply_rules_to_config(merged_cfg, py_lang["rules"])
+    if "ext" in py_lang:
+        for slug, level in py_lang["ext"].items():
+            merged_cfg.rule_levels[f"python/{slug}"] = _validate_rule_level(level, f"python/{slug}")
     # Governance locks are strictly immutable from inline metadata.
     merged_cfg.governance = config.governance
     return merged_cfg

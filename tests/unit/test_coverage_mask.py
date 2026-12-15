@@ -336,3 +336,15 @@ def test_coverage_evaluator_operators_private_helpers_and_disabled_rules(tmp_pat
     cfg_off.rule_levels["coverage/project-floor"] = "off"
     cfg_off.rule_levels["coverage/file-floor"] = "off"
     assert run_coverage_rules(RepoIndex(root=tmp_path), cfg_off) == []
+
+
+def test_build_default_env_android_api_level() -> None:
+    import sys
+    from unittest.mock import patch
+    from pare_py.rules.coverage import build_default_env
+
+    with patch.object(sys, "getandroidapilevel", return_value=34, create=True):
+        assert build_default_env()["sys.getandroidapilevel()"] == 34
+
+    with patch.object(sys, "getandroidapilevel", side_effect=RuntimeError("boom"), create=True):
+        assert "sys.getandroidapilevel()" not in build_default_env()

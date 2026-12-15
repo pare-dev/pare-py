@@ -80,3 +80,79 @@ def test_dedup_near_clone_similar_signature_and_duplicate_symbol(
     # method_mode flags
     assert run_cli(["check", str(tmp_repo), "--dedup-methods", "off"])[0] == 0
     assert run_cli(["check", str(tmp_repo), "--dedup-methods", "ignore-overrides"])[0] == 0
+
+
+def test_dedup_methods_override_and_near_clone(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    write_files(
+        tmp_repo,
+        {
+            "pare.toml": (
+                "version = 1\n[rules.dedup]\nmin_statements = 4\njaccard_threshold = 0.6\n"
+                "exact-ast-clone = 'off'\nsimilar-signature = 'off'\nduplicate-symbol = 'off'\n"
+            ),
+            "src/pkg/m.py": (
+                "from typing import override\n"
+                "class Base:\n"
+                "    def work(self, x):\n"
+                "        a = x + 1\n"
+                "        b = a * 2\n"
+                "        c = b + 3\n"
+                "        return c\n"
+                "class Sub(Base):\n"
+                "    @override\n"
+                "    def work(self, x):\n"
+                "        a = x + 1\n"
+                "        b = a * 2\n"
+                "        c = b + 3\n"
+                "        d = c + 4\n"
+                "        return d\n"
+            ),
+        },
+    )
+    code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code == 0
+    assert any(d["rule_id"] == "dedup/near-ast-clone" for d in json.loads(out)["diagnostics"])
+    assert run_cli(["check", str(tmp_repo), "--dedup-methods", "off"])[0] == 0
+    assert run_cli(["check", str(tmp_repo), "--dedup-methods", "ignore-overrides"])[0] == 0
+
+
+def test_dedup_disabled_rules_private_same_file_and_signature_edge_cases(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    write_files(
+        tmp_repo,
+        {
+            "pare.toml": "version = 1\n[rules.dedup]\nmin_statements = 3\njaccard_threshold = 0.6\n",
+            "src/pkg/x.py": (
+                "def _private_fn():\n    return 1\n"
+                "def do_alpha():\n    return 1\n"
+                "def do_alphas():\n    return 2\n"
+                "def calc_item(alpha):\n    return alpha\n"
+                "def calc_items(beta):\n    return beta\n"
+                "def dup_local(v):\n    return v\n"
+                "def dup_local(v):\n    return v + 1\n"
+                "class C1:\n    def run_a(self, v):\n        return v\n"
+                "class C2:\n    def run_b(self, v):\n        return v\n"
+                "def exact_1(x):\n    a = x + 1\n    b = a + 2\n    return b\n"
+                "def exact_2(y):\n    a = y + 1\n    b = a + 2\n    return b\n"
+                "def near_1(x):\n    a = x + 1\n    b = a + 2\n    c = b + 3\n    return c\n"
+                "def near_2(x):\n    a = x + 1\n    b = a + 2\n    c = b + 3\n    d = c + 4\n    return d\n"
+                "def dissimilar(items):\n    out = []\n    for it in items:\n        if it:\n            out.append(str(it))\n    return out\n"
+            ),
+            "src/pkg/y.py": "def dup_local(v):\n    return v + 2\n",
+        },
+    )
+    # Run with all dedup rules enabled (exercises private, same-file dup, zero-param, disjoint-param, cross-class)
+    code_on, _out_on, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code_on == 1
+
+    # Run with all dedup rules disabled (exercises level is None skips for all 4 dedup rules)
+    code_off, out_off, _ = run_cli(["check", str(tmp_repo), "--format", "json", "--ignore", "dedup/*"])
+    assert code_off == 0
+    assert not any(d["rule_id"].startswith("dedup/") for d in json.loads(out_off)["diagnostics"])

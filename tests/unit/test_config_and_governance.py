@@ -118,3 +118,71 @@ def test_pyproject_discovery_and_inline_governance_immutability(tmp_path: Path) 
         },
     )
     assert merged.governance == strict_cfg.governance
+
+
+def test_config_remaining_validation_extend_and_inline_branches(tmp_path: Path) -> None:
+    # 1. Invalid table types for rules.*, languages.python.*, extend, pyproject [tool.pare.ext]
+    for bad_toml in [
+        "[rules]\ndag = 'bad'\n",
+        "[languages.python]\nrules = 'bad'\n",
+        "[languages.python]\next = 'bad'\n",
+        "extend = 123\n",
+    ]:
+        p = tmp_path / "bad2.toml"
+        p.write_text(bad_toml, encoding="utf-8")
+        with pytest.raises(ConfigError):
+            load_config(tmp_path, explicit_config=p)
+
+    # 2. [languages.go] ignored; [languages.python] with only ext or only rules
+    for ok_toml in [
+        "[languages.go]\n",
+        "[languages.python.rules.dag]\nimport-cycle = 'warn'\n",
+        "[languages.python.ext]\ninvalid-dunder-all = 'warn'\n",
+    ]:
+        p = tmp_path / "ok.toml"
+        p.write_text(ok_toml, encoding="utf-8")
+        assert load_config(tmp_path, explicit_config=p) is not None
+
+    # 3. Cyclic extend
+    a_cfg = tmp_path / "a.toml"
+    b_cfg = tmp_path / "b.toml"
+    a_cfg.write_text("extend = 'b.toml'\n", encoding="utf-8")
+    b_cfg.write_text("extend = 'a.toml'\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="Cyclic"):
+        load_config(tmp_path, explicit_config=a_cfg)
+
+    # 4. pyproject.toml without [tool.pare], malformed pyproject.toml, and bad [tool.pare.ext]
+    pp_dir = tmp_path / "pp"
+    pp_dir.mkdir()
+    (pp_dir / ".git").mkdir()
+    pp = pp_dir / "pyproject.toml"
+    pp.write_text("[project]\nname = 'x'\n", encoding="utf-8")
+    assert discover_config_file(pp_dir) is None
+    with pytest.raises(ConfigError, match="No \\[tool.pare\\]"):
+        load_config(pp_dir, explicit_config=pp)
+
+    pp.write_text("[tool.pare]\next = 'bad'\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="must be a table"):
+        load_config(pp_dir, explicit_config=pp)
+
+    pp.write_text("[broken\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="Failed to parse"):
+        discover_config_file(pp_dir)
+
+    # 5. apply_inline_metadata with ext + languages.python.rules + languages.python.ext
+    base = build_config_from_raw({}, root=tmp_path)
+    merged = apply_inline_metadata(
+        base,
+        {
+            "ext": {"killpg-without-create": "warn"},
+            "languages": {
+                "python": {
+                    "rules": {"dag": {"import-cycle": "warn"}},
+                    "ext": {"invalid-dunder-all": "note"},
+                }
+            },
+        },
+    )
+    assert merged.rule_levels["python/killpg-without-create"] == "warn"
+    assert merged.rule_levels["dag/import-cycle"] == "warn"
+    assert merged.rule_levels["python/invalid-dunder-all"] == "note"

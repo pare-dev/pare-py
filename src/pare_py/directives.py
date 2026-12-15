@@ -115,10 +115,8 @@ def parse_file_directives(source: str) -> FileDirectives:
                 in_meta = False
                 toml_text = "\n".join(meta_lines)
                 try:
-                    parsed = tomllib.loads(toml_text)
-                    if isinstance(parsed, dict):
-                        result.inline_metadata = parsed
-                        result.inline_metadata_line = meta_start_line
+                    result.inline_metadata = tomllib.loads(toml_text)
+                    result.inline_metadata_line = meta_start_line
                 except tomllib.TOMLDecodeError:
                     pass
                 continue

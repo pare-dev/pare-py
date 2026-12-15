@@ -99,16 +99,20 @@ def test_recognized_assertions_fixtures_and_python_ext_clean_patterns(
                 "import pkg.mod\n\n"
                 "def verify_ok(v):\n    assert v\n\n"
                 "def test_guarded(monkeypatch):\n"
+                "    monkeypatch.setattr('other.attr', 'x')\n"
                 "    monkeypatch.setattr(os, 'name', 'nt')\n"
-                "    with patch('os.killpg', create=True):\n"
+                "    with patch('other.fn'), patch('os.killpg', create=True):\n"
                 "        pass\n"
                 "    if sys.platform != 'win32':\n"
                 "        _ = termios\n"
                 "    verify_ok(1)\n\n"
                 "def test_raises():\n"
-                "    assert 'ok'\n"
                 "    with pytest.raises(ValueError):\n"
                 "        raise ValueError('x')\n\n"
+                "def test_const_str():\n"
+                "    foo = lambda: None\n"
+                "    foo()\n"
+                "    assert 'ok'\n\n"
                 "class T(unittest.TestCase):\n"
                 "    def test_eq(self, my_fix):\n"
                 "        self.assertEqual(my_fix, 1)\n"
@@ -124,3 +128,97 @@ def test_recognized_assertions_fixtures_and_python_ext_clean_patterns(
     assert "python/invalid-dunder-all" not in ids
     assert "hygiene/assertionless-test" not in ids
     assert "hygiene/tautological-check" not in ids
+
+    # Disabling python/* rules skips them cleanly
+    code_off, out_off, _ = run_cli(["check", str(tmp_repo), "--format", "json", "--ignore", "python/*"])
+    assert code_off == 0
+    assert not any(d["rule_id"].startswith("python/") for d in json.loads(out_off)["diagnostics"])
+
+
+def test_hygiene_bypass_error_mode_and_non_tautological_compare(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    write_files(
+        tmp_repo,
+        {
+            "pare.toml": "version = 1\n[governance]\nrequire_suppression_reason = true\n",
+            "src/pkg/a.py": "x = 1  # pare: ignore dag/import-cycle -- ok\ny = 2  # type: ignore\n",
+            "tests/test_a.py": (
+                "import pkg.a\n"
+                "def test_cmp():\n"
+                "    obj = []\n"
+                "    len(obj)\n"
+                "    obj.append(1)\n"
+                "    assert pkg.a.x != pkg.a.y\n"
+                "    assert pkg.a.x == pkg.a.y\n"
+            ),
+        },
+    )
+    code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code == 1
+    diags = json.loads(out)["diagnostics"]
+    assert any(d["rule_id"] == "hygiene/ad-hoc-bypass" and d["severity"] == "error" for d in diags)
+    assert not any(d["rule_id"] == "hygiene/tautological-check" for d in diags)
+
+
+def test_hygiene_bypass_off_and_inline_code_reason(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    write_files(
+        tmp_repo,
+        {
+            "src/pkg/a.py": "x = 1  # noqa: E501 generated line\n",
+        },
+    )
+    code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code == 0
+    byp = [d for d in json.loads(out)["diagnostics"] if d["rule_id"] == "hygiene/ad-hoc-bypass"]
+    assert len(byp) == 1 and byp[0]["suppression_reason"] == "generated line"
+
+    code_off, out_off, _ = run_cli(["check", str(tmp_repo), "--format", "json", "--ignore", "hygiene/*"])
+    assert code_off == 0
+    assert json.loads(out_off)["diagnostics"] == []
+
+
+def test_hygiene_disabled_on_test_file_and_token_error_in_bypass_scan(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    import ast
+    from pare_py.config import PareConfig
+    from pare_py.directives import FileDirectives
+    from pare_py.index import IndexedFile
+    from pare_py.rules.hygiene import _scan_ad_hoc_bypasses
+
+    write_files(
+        tmp_repo,
+        {
+            "tests/test_disabled.py": (
+                "def test_empty():\n"
+                "    x = 1\n"
+                "    (lambda: None)()\n"
+                "    len([])\n"
+            )
+        },
+    )
+    code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json", "--ignore", "hygiene/*"])
+    assert code == 0
+    assert json.loads(out)["diagnostics"] == []
+
+    # Direct TokenError guard in _scan_ad_hoc_bypasses
+    bad_ifile = IndexedFile(
+        path=tmp_repo / "bad.py",
+        rel_path="bad.py",
+        module="bad",
+        is_test=False,
+        is_conftest=False,
+        source="x = 'unclosed\n",
+        tree=ast.Module(body=[], type_ignores=[]),
+        directives=FileDirectives(),
+    )
+    assert _scan_ad_hoc_bypasses(bad_ifile, PareConfig(root=tmp_repo)) == []

@@ -118,3 +118,31 @@ def test_directive_evasion_in_strings_and_escaping_relative_imports(
     assert 7 not in mask.inactive_lines
     assert 12 not in mask.inactive_lines
     assert 17 not in mask.inactive_lines
+
+
+def test_indexer_single_file_target_parent_import_and_fixture_decorators(
+    tmp_path: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    # Single .py file target outside root, fallback when src/tests absent, parent-package import resolution
+    flat = tmp_path / "flat_proj"
+    write_files(
+        flat,
+        {
+            "mod_a.py": "import typing as t\nclass C:\n    @t.override\n    def f(self): pass\n",
+            "mod_b.py": "from mod_a.C import f\n",
+            "test_f.py": (
+                "import pytest\n"
+                "@pytest.fixture()\n"
+                "def fix_call(): return 1\n"
+                "def fixture(fn): return fn\n"
+                "@fixture\n"
+                "def fix_bare(): return 2\n"
+                "def test_ok(fix_call, fix_bare):\n"
+                "    assert fix_call + fix_bare == 3\n"
+            ),
+        },
+    )
+    assert run_cli(["check", str(flat)])[0] == 0
+    assert run_cli(["check", str(flat / "mod_a.py")])[0] == 0

@@ -58,3 +58,78 @@ def test_dag_layer_violation_and_import_budget(
     ids = {d["rule_id"] for d in json.loads(out)["diagnostics"]}
     assert "dag/layer-violation" in ids
     assert "dag/import-budget" in ids
+
+
+def test_dag_allowed_layers_and_disabled_rules(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    write_files(
+        tmp_repo,
+        {
+            "pare.toml": (
+                "version = 1\n"
+                "[rules.dag]\nimport-cycle = 'off'\nlayer-violation = 'error'\nimport-budget = 'off'\n"
+                "[rules.dag.layers]\ncore = []\nui = ['core']\n"
+            ),
+            "src/pkg/core/__init__.py": "",
+            "src/pkg/ui/__init__.py": "",
+            "src/pkg/util.py": "import pkg.core.a\n",
+            "src/pkg/core/a.py": "import os\nX = 1\n",
+            "src/pkg/ui/b.py": "import pkg.core.a\n",
+        },
+    )
+    code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code == 0
+    assert json.loads(out)["diagnostics"] == []
+
+
+def test_dag_cycle_and_layer_rules_disabled(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    write_files(
+        tmp_repo,
+        {
+            "pare.toml": (
+                "version = 1\n"
+                "[rules.dag]\nimport-cycle = 'off'\nlayer-violation = 'off'\n"
+                "[rules.dag.layers]\ncore = []\nui = ['core']\n"
+            ),
+            "src/pkg/core/__init__.py": "",
+            "src/pkg/ui/__init__.py": "",
+            "src/pkg/core/a.py": "import pkg.ui.b\n",
+            "src/pkg/ui/b.py": "import pkg.core.a\n",
+        },
+    )
+    code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code == 0
+    assert json.loads(out)["diagnostics"] == []
+
+
+def test_dag_diamond_graph_and_non_layer_import(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    write_files(
+        tmp_repo,
+        {
+            "pare.toml": (
+                "version = 1\n"
+                "[rules.dag]\nmax_transitive_imports = 1\n"
+                "[rules.dag.layers]\ncore = []\nui = ['core']\n"
+            ),
+            "src/pkg/core/__init__.py": "",
+            "src/pkg/ui/__init__.py": "",
+            "src/pkg/util.py": "X = 1\n",
+            "src/pkg/core/a.py": "import pkg.util\nimport pkg.core.b\nimport pkg.core.c\n",
+            "src/pkg/core/b.py": "import pkg.util\n",
+            "src/pkg/core/c.py": "import pkg.util\n",
+        },
+    )
+    code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code == 0
+    assert any(d["rule_id"] == "dag/import-budget" for d in json.loads(out)["diagnostics"])

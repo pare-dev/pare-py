@@ -107,8 +107,7 @@ def _compute_affected_tests(index: RepoIndex, changed_paths: list[Path]) -> list
         if ifile.path.resolve() in resolved_changed:
             if ifile.is_test:
                 direct_tests.add(ifile.rel_path)
-            if ifile.module:
-                changed_mods.add(ifile.module)
+            changed_mods.add(ifile.module)
 
     # Reverse graph: target -> importers
     rev_graph: dict[str, set[str]] = {}

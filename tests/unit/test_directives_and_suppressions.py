@@ -60,3 +60,7 @@ def test_directives_non_matching_rules_and_compact_metadata() -> None:
     assert fd.inline_metadata == {"rules": {"dedup": {"min_statements": 5}}}
     assert fd.find_matching_directive("dedup/exact-ast-clone", 7) is None
     assert fd.find_matching_directive("dag/import-cycle", 7) is not None
+
+    # Same-line ignore on earlier line does not disable later lines
+    fd_early = parse_file_directives("x = 1  # pare: ignore dag/import-cycle -- line 1\ny = 2\n")
+    assert fd_early.find_matching_directive("dag/import-cycle", 2) is None

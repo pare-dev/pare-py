@@ -24,6 +24,7 @@ def test_workflow_map_and_affected(
             "src/pkg/mid.py": "from pkg.leaf import VAL\n",
             "tests/conftest.py": "import pytest\n@pytest.fixture\ndef fix(): return 1\n",
             "tests/test_mid.py": "import pkg.mid\ndef test_m(fix):\n    assert fix == 1\n",
+            "tests/test_other.py": "import json\ndef test_o():\n    assert json.dumps(1) == '1'\n",
         },
     )
     code_aff, out_aff, _ = run_cli(

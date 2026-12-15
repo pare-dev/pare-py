@@ -97,9 +97,7 @@ def run_dag_rules(
     # 1. dag/import-cycle
     for cycle in _find_cycles(source_graph):
         head = cycle[0]
-        ifile = index.module_to_file.get(head)
-        if ifile is None:
-            continue
+        ifile = index.module_to_file[head]
         fcfg = file_configs.get(ifile.rel_path, config)
         level = fcfg.effective_rule_level("dag/import-cycle")
         if level is None:
