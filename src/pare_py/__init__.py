@@ -1,14 +1,8 @@
+"""pare-py: Deterministic, zero-config structural hygiene for Python."""
+
 from __future__ import annotations
 
-import sys
+from pare_py.cli import main
+from pare_py.models import SPEC_REF, __version__
 
-__version__ = "0.0.1"
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if "--version" in args or "-V" in args:
-        print(f"pare-py {__version__}")
-        return 0
-    print("pare-py 0.0.1 (spec stub — see https://github.com/pare-dev/pare-spec)")
-    return 0
+__all__ = ["SPEC_REF", "__version__", "main"]

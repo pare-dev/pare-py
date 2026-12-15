@@ -4,12 +4,19 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pare-py"
-version = "0.0.1"
+version = "0.1.0"
 description = "Deterministic, zero-config structural hygiene for Python."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 authors = [{ name = "Abdul-Kader Jainoodien" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "jsonschema>=4.20"]
+
+[dependency-groups]
+dev = ["pytest>=8.0", "jsonschema>=4.20"]
 
 [project.urls]
 Homepage = "https://github.com/pare-dev/pare-py"
@@ -17,3 +24,6 @@ Specification = "https://github.com/pare-dev/pare-spec"
 
 [project.scripts]
 pare-py = "pare_py:main"
+
+[tool.hatch.build.targets.wheel.force-include]
+"skills/pare-py/SKILL.md" = "pare_py/skills/pare-py/SKILL.md"
