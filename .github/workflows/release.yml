@@ -1,0 +1,88 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Verify tagged commit is on main or release branch
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          git fetch origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "${{ github.sha }}" origin/main; then
+            echo "::error::Tag $TAG_NAME is not an ancestor of 'main'. Merge to 'main' before tagging."
+            exit 1
+          fi
+
+      - name: Verify tag matches pyproject.toml version
+        run: |
+          python3 - <<'PY'
+          import os, tomllib
+          from pathlib import Path
+          tag = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          ver = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          assert tag == ver, f"Tag {tag!r} != pyproject.toml version {ver!r}"
+          PY
+
+      - name: Setup UV
+        uses: astral-sh/setup-uv@v7
+
+      - name: Build wheel and sdist
+        run: uv build
+
+      - name: Generate CycloneDX SBOM
+        run: uv export --no-dev --format cyclonedx1.5 --no-emit-project -o dist/sbom.cdx.json
+
+      - name: Sign release artifacts with Sigstore
+        uses: sigstore/gh-action-sigstore-python@v3.5.0
+        with:
+          inputs: >-
+            dist/*.whl
+            dist/*.tar.gz
+            dist/sbom.cdx.json
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          generate_release_notes: true
+          make_latest: true
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+
+  publish-pypi:
+    runs-on: ubuntu-latest
+    needs: release
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - name: Download dist artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish to PyPI via Trusted Publishing (with PEP 740 attestations)
+        uses: pypa/gh-action-pypi-publish@release/v1

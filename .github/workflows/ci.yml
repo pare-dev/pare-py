@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/release' }}
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.11", "3.13"]
+        exclude:
+          - os: macos-latest
+            python-version: "3.11"
+          - os: windows-latest
+            python-version: "3.11"
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup UV
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache-suffix: ${{ github.job }}-${{ matrix.os }}-${{ matrix.python-version }}
+
+      - name: Sync environment
+        run: uv sync --all-extras || uv venv
+
+      - name: Verify CLI entrypoint
+        run: uv run pare-py --version
+
+      - name: Run linter, tests, and dogfood check
+        run: |
+          if [ -f Makefile ]; then
+            make check
+          elif [ -d tests ] && find tests -name 'test_*.py' | grep -q .; then
+            uv run pytest -v
+          fi
