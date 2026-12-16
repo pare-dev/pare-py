@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
-from pathlib import Path
 import tempfile
 import threading
+from pathlib import Path
 
 
 def atomic_write_bytes(path: Path, data: bytes, *, skip_if_unchanged: bool = False) -> bool:
@@ -35,10 +36,8 @@ def atomic_write_bytes(path: Path, data: bytes, *, skip_if_unchanged: bool = Fal
         return True
     except BaseException:
         if tmp_path is not None:
-            try:
+            with contextlib.suppress(OSError):
                 tmp_path.unlink(missing_ok=True)
-            except OSError:
-                pass
         raise
 
 

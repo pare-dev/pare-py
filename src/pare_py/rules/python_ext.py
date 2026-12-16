@@ -6,10 +6,12 @@ import ast
 
 from pare_py.config import PareConfig
 from pare_py.index import RepoIndex
-from pare_py.models import Diagnostic, SEVERITY_TO_STRENGTH, make_fingerprint, normalize_severity
+from pare_py.models import SEVERITY_TO_STRENGTH, Diagnostic, make_fingerprint, normalize_severity
 
 
-def _has_global_os_name_mutation(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[int, int] | None:
+def _has_global_os_name_mutation(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+) -> tuple[int, int] | None:
     for node in ast.walk(fn):
         if (
             isinstance(node, ast.Call)
@@ -33,7 +35,9 @@ def _has_global_os_name_mutation(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> 
     return None
 
 
-def _has_unguarded_killpg_patch(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[int, int] | None:
+def _has_unguarded_killpg_patch(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+) -> tuple[int, int] | None:
     for node in ast.walk(fn):
         if not isinstance(node, ast.Call) or not node.args:
             continue
@@ -54,7 +58,9 @@ def _has_unguarded_killpg_patch(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> t
     return None
 
 
-def _has_unstubbed_termios_or_tty(has_file_platform_guard: bool, fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+def _has_unstubbed_termios_or_tty(
+    has_file_platform_guard: bool, fn: ast.FunctionDef | ast.AsyncFunctionDef
+) -> bool:
     src = ast.unparse(fn)
     if "termios" not in src and "tty." not in src:
         return False
@@ -92,7 +98,9 @@ def run_python_ext_rules(
                     line=ln,
                     col=col,
                     message=f"__all__ exports undefined symbol(s): {', '.join(missing)}",
-                    fingerprint=make_fingerprint("python/invalid-dunder-all", ifile.rel_path, *sorted(missing)),
+                    fingerprint=make_fingerprint(
+                        "python/invalid-dunder-all", ifile.rel_path, *sorted(missing)
+                    ),
                     hint="Remove stale names from __all__ or define/import them at module scope.",
                 )
             )
@@ -101,7 +109,7 @@ def run_python_ext_rules(
     for ifile in index.test_files:
         fcfg = file_configs.get(ifile.rel_path, config)
         for fn in ifile.functions:
-            if not fn.name.startswith("test_"):
+            if not fn.name.startswith("test_") or fn.node is None:
                 continue
 
             os_level = fcfg.effective_rule_level("python/global-os-name-monkeypatch")
@@ -138,7 +146,9 @@ def run_python_ext_rules(
                             file=ifile.rel_path,
                             line=pos[0],
                             col=pos[1],
-                            message=f"patch('os.killpg', ...) without create=True in '{fn.qualname}'",
+                            message=(
+                                f"patch('os.killpg', ...) without create=True in '{fn.qualname}'"
+                            ),
                             fingerprint=make_fingerprint(
                                 "python/killpg-without-create", ifile.rel_path, fn.qualname
                             ),
@@ -147,7 +157,11 @@ def run_python_ext_rules(
                     )
 
             tty_level = fcfg.effective_rule_level("python/unstubbed-termios-tty")
-            if tty_level is not None and fn.node is not None and _has_unstubbed_termios_or_tty(ifile.has_sys_platform_guard, fn.node):
+            if (
+                tty_level is not None
+                and fn.node is not None
+                and _has_unstubbed_termios_or_tty(ifile.has_sys_platform_guard, fn.node)
+            ):
                 sev = normalize_severity(tty_level)
                 diagnostics.append(
                     Diagnostic(
@@ -157,7 +171,10 @@ def run_python_ext_rules(
                         file=ifile.rel_path,
                         line=fn.line,
                         col=fn.col,
-                        message=f"Unstubbed termios/tty usage in '{fn.qualname}' without sys.modules or platform guard",
+                        message=(
+                            f"Unstubbed termios/tty usage in '{fn.qualname}' "
+                            "without sys.modules or platform guard"
+                        ),
                         fingerprint=make_fingerprint(
                             "python/unstubbed-termios-tty", ifile.rel_path, fn.qualname
                         ),

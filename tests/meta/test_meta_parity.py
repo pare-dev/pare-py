@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import ast
 import json
-from pathlib import Path
 import sys
 import tomllib
+from pathlib import Path
 
 import jsonschema
 

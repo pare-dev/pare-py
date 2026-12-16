@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 
 def test_hygiene_and_python_ext_violations(
@@ -49,12 +49,7 @@ def test_ad_hoc_bypass_strong_vs_weak_symmetry(
 ) -> None:
     write_files(
         tmp_repo,
-        {
-            "src/pkg/byp.py": (
-                "a = 1  # type: ignore\n"
-                "b = 2  # noqa: E501 -- long generated URL\n"
-            )
-        },
+        {"src/pkg/byp.py": ("a = 1  # type: ignore\nb = 2  # noqa: E501 -- long generated URL\n")},
     )
     code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
     assert code == 0
@@ -130,7 +125,9 @@ def test_recognized_assertions_fixtures_and_python_ext_clean_patterns(
     assert "hygiene/tautological-check" not in ids
 
     # Disabling python/* rules skips them cleanly
-    code_off, out_off, _ = run_cli(["check", str(tmp_repo), "--format", "json", "--ignore", "python/*"])
+    code_off, out_off, _ = run_cli(
+        ["check", str(tmp_repo), "--format", "json", "--ignore", "python/*"]
+    )
     assert code_off == 0
     assert not any(d["rule_id"].startswith("python/") for d in json.loads(out_off)["diagnostics"])
 
@@ -181,7 +178,9 @@ def test_hygiene_bypass_off_and_inline_code_reason(
     byp = [d for d in json.loads(out)["diagnostics"] if d["rule_id"] == "hygiene/ad-hoc-bypass"]
     assert len(byp) == 1 and byp[0]["suppression_reason"] == "generated line"
 
-    code_off, out_off, _ = run_cli(["check", str(tmp_repo), "--format", "json", "--ignore", "hygiene/*"])
+    code_off, out_off, _ = run_cli(
+        ["check", str(tmp_repo), "--format", "json", "--ignore", "hygiene/*"]
+    )
     assert code_off == 0
     assert json.loads(out_off)["diagnostics"] == []
 
@@ -191,7 +190,6 @@ def test_hygiene_disabled_on_test_file_and_token_error_in_bypass_scan(
     write_files: Callable[[Path, dict[str, str | bytes]], None],
     run_cli: Callable[[list[str]], tuple[int, str, str]],
 ) -> None:
-    import ast
     from pare_py.config import PareConfig
     from pare_py.directives import FileDirectives
     from pare_py.index import IndexedFile
@@ -201,10 +199,7 @@ def test_hygiene_disabled_on_test_file_and_token_error_in_bypass_scan(
         tmp_repo,
         {
             "tests/test_disabled.py": (
-                "def test_empty():\n"
-                "    x = 1\n"
-                "    (lambda: None)()\n"
-                "    len([])\n"
+                "def test_empty():\n    x = 1\n    (lambda: None)()\n    len([])\n"
             )
         },
     )
@@ -232,16 +227,13 @@ def test_ad_hoc_bypass_hint_tailored_for_coded_vs_bare(
 ) -> None:
     write_files(
         tmp_repo,
-        {
-            "src/pkg/hints.py": (
-                "a = 1  # type: ignore\n"
-                "b = 2  # type: ignore[index]\n"
-            )
-        },
+        {"src/pkg/hints.py": ("a = 1  # type: ignore\nb = 2  # type: ignore[index]\n")},
     )
     code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
     assert code == 0
     byp = [d for d in json.loads(out)["diagnostics"] if d["rule_id"] == "hygiene/ad-hoc-bypass"]
     assert len(byp) == 2
-    assert byp[0]["hint"] == "Specify the exact error code and attach a rationale using `-- <reason>`."
+    assert (
+        byp[0]["hint"] == "Specify the exact error code and attach a rationale using `-- <reason>`."
+    )
     assert byp[1]["hint"] == "Attach a rationale using `-- <reason>`."

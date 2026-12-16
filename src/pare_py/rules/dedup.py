@@ -7,7 +7,7 @@ from difflib import SequenceMatcher
 
 from pare_py.config import PareConfig
 from pare_py.index import IndexedFunction, RepoIndex
-from pare_py.models import Diagnostic, SEVERITY_TO_STRENGTH, make_fingerprint, normalize_severity
+from pare_py.models import SEVERITY_TO_STRENGTH, Diagnostic, make_fingerprint, normalize_severity
 
 
 def _jaccard(a: frozenset[str], b: frozenset[str]) -> float:
@@ -55,7 +55,7 @@ def _apply_burst_circuit_breaker(
             fingerprint=make_fingerprint(rule_id, "burst", first.file),
             hint=(
                 "Tune method scanning with `--dedup-methods=ignore-overrides|off` or "
-                "`[rules.dedup] method_mode = \"ignore-overrides\"` / `burst_threshold`."
+                '`[rules.dedup] method_mode = "ignore-overrides"` / `burst_threshold`.'
             ),
         )
     ]
@@ -66,7 +66,7 @@ def run_dedup_rules(
     config: PareConfig,
     file_configs: dict[str, PareConfig],
 ) -> list[Diagnostic]:
-    """Evaluate dedup/exact-ast-clone, dedup/near-ast-clone, dedup/similar-signature, dedup/duplicate-symbol."""
+    """Evaluate dedup/* rules (exact/near AST clones, similar signatures, duplicate symbols)."""
     source_funcs: list[IndexedFunction] = []
     top_level_funcs: list[IndexedFunction] = []
     for ifile in index.source_files:
@@ -97,7 +97,9 @@ def run_dedup_rules(
             level = fcfg.effective_rule_level("dedup/exact-ast-clone")
             if level is None:
                 continue
-            exact_pairs.add((canonical.file + ":" + canonical.qualname, dup.file + ":" + dup.qualname))
+            exact_pairs.add(
+                (canonical.file + ":" + canonical.qualname, dup.file + ":" + dup.qualname)
+            )
             sev = normalize_severity(level)
             exact_diags.append(
                 Diagnostic(
@@ -112,13 +114,17 @@ def run_dedup_rules(
                         f"Function '{dup.qualname}' has an identical normalized AST body to "
                         f"'{canonical.qualname}' in {canonical.file}"
                     ),
-                    fingerprint=make_fingerprint("dedup/exact-ast-clone", dup.file, dup.qualname, canonical.qualname),
+                    fingerprint=make_fingerprint(
+                        "dedup/exact-ast-clone", dup.file, dup.qualname, canonical.qualname
+                    ),
                     hint="Extract shared logic into a common helper or mixin.",
                 )
             )
 
     # 2. dedup/near-ast-clone (indexed by rarest k-gram buckets + length-ratio bound)
-    eligible_near = [f for f in candidates if f.stmt_count >= config.min_statements and len(f.kgrams) >= 5]
+    eligible_near = [
+        f for f in candidates if f.stmt_count >= config.min_statements and len(f.kgrams) >= 5
+    ]
     kgram_df: dict[str, int] = defaultdict(int)
     for fn in eligible_near:
         for kg in fn.kgrams:
@@ -127,7 +133,9 @@ def run_dedup_rules(
     near_buckets: dict[str, list[int]] = defaultdict(list)
     for idx, fn in enumerate(eligible_near):
         # Index by up to 8 rarest shared k-grams (df >= 2) to avoid O(N^2) all-pairs scanning
-        rarest = sorted((kg for kg in fn.kgrams if kgram_df[kg] >= 2), key=lambda kg: (kgram_df[kg], kg))[:8]
+        rarest = sorted(
+            (kg for kg in fn.kgrams if kgram_df[kg] >= 2), key=lambda kg: (kgram_df[kg], kg)
+        )[:8]
         for kg in rarest:
             near_buckets[kg].append(idx)
 
@@ -170,7 +178,9 @@ def run_dedup_rules(
                         f"Function '{b.qualname}' is a near-AST clone ({sim:.2f} Jaccard) of "
                         f"'{a.qualname}' in {a.file}"
                     ),
-                    fingerprint=make_fingerprint("dedup/near-ast-clone", b.file, b.qualname, a.qualname),
+                    fingerprint=make_fingerprint(
+                        "dedup/near-ast-clone", b.file, b.qualname, a.qualname
+                    ),
                     hint="Consolidate duplicated branches or parameterize a shared helper.",
                 )
             )
@@ -220,8 +230,13 @@ def run_dedup_rules(
                         f"Function '{b.qualname}' has a similar name ({name_sim:.2f}) and "
                         f"parameters ({param_sim:.2f}) to '{a.qualname}' in {a.file}"
                     ),
-                    fingerprint=make_fingerprint("dedup/similar-signature", b.file, b.qualname, a.qualname),
-                    hint="Verify whether these functions can be unified or more clearly differentiated.",
+                    fingerprint=make_fingerprint(
+                        "dedup/similar-signature", b.file, b.qualname, a.qualname
+                    ),
+                    hint=(
+                        "Verify whether these functions can be unified "
+                        "or more clearly differentiated."
+                    ),
                 )
             )
 
@@ -255,19 +270,29 @@ def run_dedup_rules(
                     line=dup.line,
                     col=dup.col,
                     end_line=dup.end_line,
-                    message=(
-                        f"Top-level function '{name}' is also defined in {first.file}"
+                    message=(f"Top-level function '{name}' is also defined in {first.file}"),
+                    fingerprint=make_fingerprint(
+                        "dedup/duplicate-symbol", dup.file, name, first.file
                     ),
-                    fingerprint=make_fingerprint("dedup/duplicate-symbol", dup.file, name, first.file),
                     hint="Reuse the existing helper or make module-local helpers private (`_`).",
                 )
             )
 
     out: list[Diagnostic] = []
-    out.extend(_apply_burst_circuit_breaker(exact_diags, "dedup/exact-ast-clone", config.burst_threshold))
-    out.extend(_apply_burst_circuit_breaker(near_diags, "dedup/near-ast-clone", config.burst_threshold))
-    out.extend(_apply_burst_circuit_breaker(sig_diags, "dedup/similar-signature", config.burst_threshold))
-    out.extend(_apply_burst_circuit_breaker(dup_sym_diags, "dedup/duplicate-symbol", config.burst_threshold))
+    out.extend(
+        _apply_burst_circuit_breaker(exact_diags, "dedup/exact-ast-clone", config.burst_threshold)
+    )
+    out.extend(
+        _apply_burst_circuit_breaker(near_diags, "dedup/near-ast-clone", config.burst_threshold)
+    )
+    out.extend(
+        _apply_burst_circuit_breaker(sig_diags, "dedup/similar-signature", config.burst_threshold)
+    )
+    out.extend(
+        _apply_burst_circuit_breaker(
+            dup_sym_diags, "dedup/duplicate-symbol", config.burst_threshold
+        )
+    )
     return out
 
 

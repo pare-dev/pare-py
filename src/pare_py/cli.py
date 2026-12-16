@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import argparse
-from collections import deque
 import json
-from pathlib import Path
 import sys
+from collections import deque
+from pathlib import Path
 
 from pare_py.config import ConfigError, GovernanceConfig, PareConfig, load_config
 from pare_py.index import RepoIndex, build_repo_index
@@ -129,7 +129,9 @@ def _compute_affected_tests(index: RepoIndex, changed_paths: list[Path]) -> list
         if tfile.is_conftest:
             continue
         for imp in tfile.all_imports:
-            if imp in impacted_mods or any(imp.startswith(m + ".") or m.startswith(imp + ".") for m in impacted_mods):
+            if imp in impacted_mods or any(
+                imp.startswith(m + ".") or m.startswith(imp + ".") for m in impacted_mods
+            ):
                 affected_tests.add(tfile.rel_path)
                 break
     return sorted(affected_tests)
@@ -212,14 +214,12 @@ def main(argv: list[str] | None = None) -> int:
         payload: dict[str, object] = {
             "root": str(index.root),
             "modules": {
-                mod: sorted(targets)
-                for mod, targets in sorted(index.import_graph.items())
+                mod: sorted(targets) for mod, targets in sorted(index.import_graph.items())
             },
         }
         if args.symbols:
             payload["symbols"] = {
-                f.module or f.rel_path: sorted(f.defined_symbols)
-                for f in index.source_files
+                f.module or f.rel_path: sorted(f.defined_symbols) for f in index.source_files
             }
         if args.format == "json":
             print(json.dumps(payload, indent=2))

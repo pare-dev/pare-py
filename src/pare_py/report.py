@@ -40,10 +40,7 @@ def save_baseline(path: Path, diagnostics: list[Diagnostic]) -> int:
     )
     payload = {
         "schema_version": "0.1",
-        "entries": [
-            {"rule_id": rid, "file": f, "fingerprint": fp}
-            for rid, f, fp in unique
-        ],
+        "entries": [{"rule_id": rid, "file": f, "fingerprint": fp} for rid, f, fp in unique],
     }
     atomic_write_text(path, json.dumps(payload, indent=2) + "\n")
     return len(unique)
@@ -56,11 +53,7 @@ def filter_baseline(
     """Filter out diagnostics matching a baseline (rule_id, file, fingerprint) entry."""
     if not baseline_entries:
         return diagnostics
-    return [
-        d
-        for d in diagnostics
-        if (d.rule_id, d.file, d.fingerprint) not in baseline_entries
-    ]
+    return [d for d in diagnostics if (d.rule_id, d.file, d.fingerprint) not in baseline_entries]
 
 
 def render_text(report: Report) -> str:

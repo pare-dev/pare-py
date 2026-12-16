@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import gc
 import json
-from pathlib import Path
 import time
 import tracemalloc
-from typing import Callable
+from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
@@ -47,7 +47,9 @@ def test_repeated_sequential_runs_no_ast_retention_leak(tmp_path: Path) -> None:
         tracemalloc.stop()
 
     growth_bytes = samples[4] - samples[1]
-    assert growth_bytes < 5 * 1024 * 1024, f"Heap grew by {growth_bytes / (1024 * 1024):.2f} MiB between runs 2 and 5"
+    assert growth_bytes < 5 * 1024 * 1024, (
+        f"Heap grew by {growth_bytes / (1024 * 1024):.2f} MiB between runs 2 and 5"
+    )
 
 
 @pytest.mark.memory
@@ -114,7 +116,9 @@ def test_high_clone_density_and_burst_circuit_breaker(tmp_path: Path) -> None:
         )
     # 150 distinct small modules
     for m in range(150):
-        (src / f"mod_{m}.py").write_text(f"def unique_{m}(a: int) -> int:\n    return a + {m}\n", encoding="utf-8")
+        (src / f"mod_{m}.py").write_text(
+            f"def unique_{m}(a: int) -> int:\n    return a + {m}\n", encoding="utf-8"
+        )
 
     cfg = PareConfig(root=tmp_path, min_statements=8, burst_threshold=10)
     tracemalloc.start()

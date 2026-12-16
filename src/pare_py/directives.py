@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import fnmatch
 import io
 import re
 import tokenize
 import tomllib
+from dataclasses import dataclass, field
 from typing import Any
 
 from pare_py.config import GovernanceConfig

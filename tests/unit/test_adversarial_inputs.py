@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from pare_py.directives import parse_file_directives
 from pare_py.rules.coverage import analyze_os_coverage_mask
@@ -159,6 +159,7 @@ def test_indexer_gitignore_excludes_and_external_targets(
     write_files: Callable[[Path, dict[str, str | bytes]], None],
 ) -> None:
     from unittest.mock import patch
+
     from pare_py.config import PareConfig
     from pare_py.index import _is_excluded, _load_gitignore_patterns, build_repo_index
 

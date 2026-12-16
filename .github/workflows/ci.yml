@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [ main, dev ]
   pull_request:
-    branches: [main, dev]
+    branches: [ main, dev ]
   workflow_dispatch:
 
 concurrency:
@@ -26,8 +26,16 @@ jobs:
             python-version: "3.11"
 
     steps:
-      - name: Checkout code
+      - name: Checkout pare-py
         uses: actions/checkout@v7
+        with:
+          path: pare-py
+
+      - name: Checkout pare-spec
+        uses: actions/checkout@v7
+        with:
+          repository: pare-dev/pare-spec
+          path: pare-spec
 
       - name: Setup UV
         uses: astral-sh/setup-uv@v7
@@ -35,16 +43,56 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache-suffix: ${{ github.job }}-${{ matrix.os }}-${{ matrix.python-version }}
 
-      - name: Sync environment
-        run: uv sync --all-extras || uv venv
+      - name: Sync UV
+        working-directory: pare-py
+        run: uv sync --dev
 
       - name: Verify CLI entrypoint
+        working-directory: pare-py
         run: uv run pare-py --version
 
-      - name: Run linter, tests, and dogfood check
-        run: |
-          if [ -f Makefile ]; then
-            make check
-          elif [ -d tests ] && find tests -name 'test_*.py' | grep -q .; then
-            uv run pytest -v
-          fi
+      - name: Run ruff check
+        working-directory: pare-py
+        run: make lint
+
+      - name: Run pytest with 100% branch coverage
+        working-directory: pare-py
+        run: make test
+
+      - name: Run pare-py dogfood check
+        working-directory: pare-py
+        run: make dogfood
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pare-py
+        uses: actions/checkout@v7
+
+      - name: Setup UV
+        uses: astral-sh/setup-uv@v7
+        with:
+          cache-suffix: ${{ github.job }}-${{ matrix.os }}
+
+      - name: Sync UV
+        run: uv sync --dev
+
+      - name: Run mypy
+        run: make typecheck
+
+  memory:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pare-py
+        uses: actions/checkout@v7
+
+      - name: Setup UV
+        uses: astral-sh/setup-uv@v7
+        with:
+          cache-suffix: ${{ github.job }}-${{ matrix.os }}
+
+      - name: Sync UV
+        run: uv sync --dev
+
+      - name: Run memory soak tests
+        run: make test-memory

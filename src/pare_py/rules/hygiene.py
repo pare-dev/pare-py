@@ -9,7 +9,7 @@ import tokenize
 
 from pare_py.config import PareConfig
 from pare_py.index import IndexedFile, RepoIndex
-from pare_py.models import Diagnostic, SEVERITY_TO_STRENGTH, make_fingerprint, normalize_severity
+from pare_py.models import SEVERITY_TO_STRENGTH, Diagnostic, make_fingerprint, normalize_severity
 
 _BYPASS_RE = re.compile(
     r"#\s*(?P<kind>type:\s*ignore|noqa|pylint:\s*disable|pyright:\s*ignore)"
@@ -32,7 +32,10 @@ def _is_assertion_node(
             if func.id.startswith(("assert_", "verify_", "check_")) or func.id in helper_names:
                 return True
         elif isinstance(func, ast.Attribute):
-            if func.attr.startswith(("assert_", "assert", "verify_", "check_")) or func.attr in helper_names:
+            if (
+                func.attr.startswith(("assert_", "assert", "verify_", "check_"))
+                or func.attr in helper_names
+            ):
                 return True
             if (
                 isinstance(func.value, ast.Name)
@@ -178,10 +181,14 @@ def run_hygiene_rules(
             uses_fixture = any(
                 arg.arg in index.conftest_fixtures
                 for fn in ifile.functions
-                if fn.name.startswith("test_")
+                if fn.name.startswith("test_") and fn.node is not None
                 for arg in fn.node.args.args
             )
-            if not uses_pkg and not uses_fixture and any(fn.name.startswith("test_") for fn in ifile.functions):
+            if (
+                not uses_pkg
+                and not uses_fixture
+                and any(fn.name.startswith("test_") for fn in ifile.functions)
+            ):
                 sev = normalize_severity(untargeted_level)
                 diagnostics.append(
                     Diagnostic(
@@ -192,17 +199,20 @@ def run_hygiene_rules(
                         line=1,
                         col=1,
                         message=(
-                            f"Test file '{ifile.rel_path}' does not reference any discovered package "
-                            f"({', '.join(sorted(index.package_names))})"
+                            f"Test file '{ifile.rel_path}' does not reference any "
+                            f"discovered package ({', '.join(sorted(index.package_names))})"
                         ),
                         fingerprint=make_fingerprint("hygiene/untargeted-test", ifile.rel_path),
-                        hint="Import or exercise the target package, or inject it via a conftest.py fixture.",
+                        hint=(
+                            "Import or exercise the target package, or inject it "
+                            "via a conftest.py fixture."
+                        ),
                     )
                 )
 
         # Per-test-function checks
         for fn in ifile.functions:
-            if not fn.name.startswith("test_"):
+            if not fn.name.startswith("test_") or fn.node is None:
                 continue
 
             # 2. hygiene/tracker-test-name
@@ -217,8 +227,12 @@ def run_hygiene_rules(
                         file=ifile.rel_path,
                         line=fn.line,
                         col=fn.col,
-                        message=f"Test '{fn.qualname}' uses a forbidden tracker/scratch name prefix",
-                        fingerprint=make_fingerprint("hygiene/tracker-test-name", ifile.rel_path, fn.qualname),
+                        message=(
+                            f"Test '{fn.qualname}' uses a forbidden tracker/scratch name prefix"
+                        ),
+                        fingerprint=make_fingerprint(
+                            "hygiene/tracker-test-name", ifile.rel_path, fn.qualname
+                        ),
                         hint="Rename the test to describe the behavior under test.",
                     )
                 )
@@ -226,7 +240,9 @@ def run_hygiene_rules(
             # 3. hygiene/assertionless-test
             assert_level = fcfg.effective_rule_level("hygiene/assertionless-test")
             if assert_level is not None:
-                has_assert = any(_is_assertion_node(n, helper_names=helper_names) for n in ast.walk(fn.node))
+                has_assert = any(
+                    _is_assertion_node(n, helper_names=helper_names) for n in ast.walk(fn.node)
+                )
                 if not has_assert:
                     sev = normalize_severity(assert_level)
                     diagnostics.append(
@@ -238,8 +254,13 @@ def run_hygiene_rules(
                             line=fn.line,
                             col=fn.col,
                             message=f"Test '{fn.qualname}' contains no recognized assertions",
-                            fingerprint=make_fingerprint("hygiene/assertionless-test", ifile.rel_path, fn.qualname),
-                            hint="Add an `assert`, `pytest.raises`, or register custom helpers in `extra_assert_calls`.",
+                            fingerprint=make_fingerprint(
+                                "hygiene/assertionless-test", ifile.rel_path, fn.qualname
+                            ),
+                            hint=(
+                                "Add an `assert`, `pytest.raises`, or register custom helpers "
+                                "in `extra_assert_calls`."
+                            ),
                         )
                     )
 
@@ -258,8 +279,13 @@ def run_hygiene_rules(
                             line=taut_pos[0],
                             col=taut_pos[1],
                             message=f"Test '{fn.qualname}' contains a tautological assertion",
-                            fingerprint=make_fingerprint("hygiene/tautological-check", ifile.rel_path, fn.qualname),
-                            hint="Assert a real behavioral postcondition instead of a constant or self-equality.",
+                            fingerprint=make_fingerprint(
+                                "hygiene/tautological-check", ifile.rel_path, fn.qualname
+                            ),
+                            hint=(
+                                "Assert a real behavioral postcondition instead of "
+                                "a constant or self-equality."
+                            ),
                         )
                     )
 

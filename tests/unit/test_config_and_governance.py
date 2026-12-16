@@ -158,7 +158,7 @@ def test_config_remaining_validation_extend_and_inline_branches(tmp_path: Path) 
     pp = pp_dir / "pyproject.toml"
     pp.write_text("[project]\nname = 'x'\n", encoding="utf-8")
     assert discover_config_file(pp_dir) is None
-    with pytest.raises(ConfigError, match="No \\[tool.pare\\]"):
+    with pytest.raises(ConfigError, match=r"No \[tool\.pare\]"):
         load_config(pp_dir, explicit_config=pp)
 
     pp.write_text("[tool.pare]\next = 'bad'\n", encoding="utf-8")

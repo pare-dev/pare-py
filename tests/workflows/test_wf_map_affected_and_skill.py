@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 from unittest.mock import patch
 
 import pytest
 
-from pare_py.skill_install import install_skill, resolve_bundled_skill_path, resolve_skill_destinations
+from pare_py.skill_install import (
+    install_skill,
+    resolve_bundled_skill_path,
+    resolve_skill_destinations,
+)
 
 
 def test_workflow_map_and_affected(
@@ -28,7 +32,11 @@ def test_workflow_map_and_affected(
         },
     )
     code_aff, out_aff, _ = run_cli(
-        ["affected", str(tmp_repo / "src" / "pkg" / "leaf.py"), str(tmp_repo / "tests" / "test_mid.py")]
+        [
+            "affected",
+            str(tmp_repo / "src" / "pkg" / "leaf.py"),
+            str(tmp_repo / "tests" / "test_mid.py"),
+        ]
     )
     assert code_aff == 0
     assert "tests/test_mid.py" in out_aff
@@ -70,9 +78,11 @@ def test_workflow_skill_install_and_fallbacks(
     with patch("importlib.resources.files", side_effect=RuntimeError("no pkg")):
         assert resolve_bundled_skill_path().is_file()
 
-    with patch("importlib.resources.files", side_effect=RuntimeError("no pkg")), patch.object(Path, "is_file", return_value=False):
-        with pytest.raises(FileNotFoundError):
-            resolve_bundled_skill_path()
+    with (
+        patch("importlib.resources.files", side_effect=RuntimeError("no pkg")),
+        patch.object(Path, "is_file", return_value=False),pytest.raises(FileNotFoundError)
+    ):
+        resolve_bundled_skill_path()
 
     with patch("pare_py.cli.install_skill", side_effect=FileNotFoundError("missing")):
         assert run_cli(["skill", "install"])[0] == 2

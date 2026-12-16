@@ -11,7 +11,14 @@ import pytest
 from pare_py.config import ConfigError
 from pare_py.io_utils import atomic_write_bytes, atomic_write_text
 from pare_py.models import Diagnostic, Report, make_fingerprint, normalize_severity
-from pare_py.report import filter_baseline, load_baseline, render_json, render_sarif, render_text, save_baseline
+from pare_py.report import (
+    filter_baseline,
+    load_baseline,
+    render_json,
+    render_sarif,
+    render_text,
+    save_baseline,
+)
 
 
 def test_models_severity_and_renderers(tmp_path: Path) -> None:
@@ -87,7 +94,15 @@ def test_models_severity_and_renderers(tmp_path: Path) -> None:
 
     partial = tmp_path / "partial.json"
     partial.write_text(
-        json.dumps({"entries": ["skip", {"rule_id": "a/b"}, {"rule_id": "a/b", "file": "a.py", "fingerprint": "fp"}]}),
+        json.dumps(
+            {
+                "entries": [
+                    "skip",
+                    {"rule_id": "a/b"},
+                    {"rule_id": "a/b", "file": "a.py", "fingerprint": "fp"},
+                ]
+            }
+        ),
         encoding="utf-8",
     )
     assert load_baseline(partial) == {("a/b", "a.py", "fp")}
@@ -107,10 +122,11 @@ def test_atomic_write_helpers_and_error_cleanup(tmp_path: Path) -> None:
     with patch.object(Path, "read_bytes", side_effect=OSError("unreadable")):
         assert atomic_write_bytes(target, b"world", skip_if_unchanged=True) is True
 
-    with patch("os.replace", side_effect=OSError("disk full")), patch.object(Path, "unlink", side_effect=OSError("no unlink")):
-        with pytest.raises(OSError):
-            atomic_write_bytes(target, b"fail")
+    with (
+        patch("os.replace", side_effect=OSError("disk full")),
+        patch.object(Path, "unlink", side_effect=OSError("no unlink")),pytest.raises(OSError)
+    ):
+        atomic_write_bytes(target, b"fail")
 
-    with patch("tempfile.mkstemp", side_effect=OSError("no tmp")):
-        with pytest.raises(OSError):
-            atomic_write_bytes(tmp_path / "x.bin", b"1")
+    with patch("tempfile.mkstemp", side_effect=OSError("no tmp")), pytest.raises(OSError):
+        atomic_write_bytes(tmp_path / "x.bin", b"1")

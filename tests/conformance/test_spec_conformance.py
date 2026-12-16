@@ -42,7 +42,9 @@ def test_exit_codes_conformance(tmp_path: Path) -> None:
         elif cid == "policy-error-exits-one":
             repo = tmp_path / cid
             (repo / "tests").mkdir(parents=True)
-            (repo / "tests" / "test_bad.py").write_text("def test_empty():\n    x = 1\n", encoding="utf-8")
+            (repo / "tests" / "test_bad.py").write_text(
+                "def test_empty():\n    x = 1\n", encoding="utf-8"
+            )
             code = cli_main(["check", str(repo)])
             assert code == expected
         elif cid in (
@@ -57,7 +59,9 @@ def test_exit_codes_conformance(tmp_path: Path) -> None:
 
 
 def test_suppression_visibility_conformance() -> None:
-    suite = json.loads((CONFORMANCE_DIR / "suppression-visibility.json").read_text(encoding="utf-8"))
+    suite = json.loads(
+        (CONFORMANCE_DIR / "suppression-visibility.json").read_text(encoding="utf-8")
+    )
     for case in suite["cases"]:
         gov = GovernanceConfig(require_suppression_reason=case["require_suppression_reason"])
         rule_id = case.get("rule_id", "dedup/near-ast-clone")

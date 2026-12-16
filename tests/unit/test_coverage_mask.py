@@ -72,7 +72,9 @@ def test_local_os_alias_and_reassignment_invalidation(tmp_path: Path) -> None:
         "    return res\n",
         encoding="utf-8",
     )
-    mask = analyze_os_coverage_mask(src, host_platform="linux", host_os_name="posix", host_system="Linux")
+    mask = analyze_os_coverage_mask(
+        src, host_platform="linux", host_os_name="posix", host_system="Linux"
+    )
     assert 6 in mask.inactive_lines
     assert 8 in mask.inactive_lines
     assert mask.is_branch_inactive(5, 6)
@@ -94,14 +96,18 @@ def test_inline_and_multiline_ternary_os_guards(tmp_path: Path) -> None:
         ")\n",
         encoding="utf-8",
     )
-    linux_mask = analyze_os_coverage_mask(src, host_platform="linux", host_os_name="posix", host_system="Linux")
+    linux_mask = analyze_os_coverage_mask(
+        src, host_platform="linux", host_os_name="posix", host_system="Linux"
+    )
     assert 2 in linux_mask.ternary_guard_lines
     assert linux_mask.is_branch_inactive(2, 2)
     assert not linux_mask.is_branch_inactive(2, 99)
     assert 4 in linux_mask.inactive_lines
     assert 6 not in linux_mask.inactive_lines
 
-    win_mask = analyze_os_coverage_mask(src, host_platform="win32", host_os_name="nt", host_system="Windows")
+    win_mask = analyze_os_coverage_mask(
+        src, host_platform="win32", host_os_name="nt", host_system="Windows"
+    )
     assert 6 in win_mask.inactive_lines
     assert 4 not in win_mask.inactive_lines
 
@@ -196,7 +202,9 @@ def test_platform_override_or_sys_platform_di_alias(
         "    return 'other'\n",
         encoding="utf-8",
     )
-    mask = analyze_os_coverage_mask(src, host_platform=plat, host_os_name=os_name, host_system=system)
+    mask = analyze_os_coverage_mask(
+        src, host_platform=plat, host_os_name=os_name, host_system=system
+    )
     assert active_line not in mask.inactive_lines
     assert inactive_lines.issubset(mask.inactive_lines)
 
@@ -260,8 +268,14 @@ def test_decorated_first_statement_in_always_true_if_body(tmp_path: Path) -> Non
 
 def test_custom_coverage_env_android_switch_and_unknown(tmp_path: Path) -> None:
     expr_android = ast.parse("sys.getandroidapilevel() >= 37", mode="eval").body
-    assert eval_guard_expr(expr_android, {"sys.platform": "android", "sys.getandroidapilevel()": 34}) is False
-    assert eval_guard_expr(expr_android, {"sys.platform": "android", "sys.getandroidapilevel()": 37}) is True
+    assert (
+        eval_guard_expr(expr_android, {"sys.platform": "android", "sys.getandroidapilevel()": 34})
+        is False
+    )
+    assert (
+        eval_guard_expr(expr_android, {"sys.platform": "android", "sys.getandroidapilevel()": 37})
+        is True
+    )
 
     expr_switch = ast.parse("TARGET_PLATFORM == 'ios'", mode="eval").body
     assert eval_guard_expr(expr_switch, {"TARGET_PLATFORM": "switch"}) is False
@@ -343,6 +357,7 @@ def test_coverage_evaluator_operators_private_helpers_and_disabled_rules(tmp_pat
 def test_build_default_env_android_api_level() -> None:
     import sys
     from unittest.mock import patch
+
     from pare_py.rules.coverage import build_default_env
 
     with patch.object(sys, "getandroidapilevel", return_value=34, create=True):

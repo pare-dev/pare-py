@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import ast
-from dataclasses import dataclass
+import contextlib
 import json
 import os
-from pathlib import Path
 import platform
 import sys
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from pare_py.config import ConfigError, PareConfig
 from pare_py.index import RepoIndex
-from pare_py.models import Diagnostic, SEVERITY_TO_STRENGTH, make_fingerprint, normalize_severity
+from pare_py.models import SEVERITY_TO_STRENGTH, Diagnostic, make_fingerprint, normalize_severity
 
 
 @dataclass(frozen=True)
@@ -33,9 +34,7 @@ class OsCoverageMask:
             b_start, b_end = body_span
             if not (b_start <= dst <= b_end):
                 return True
-        if src in self.ternary_guard_lines and dst in self.ternary_guard_lines:
-            return True
-        return False
+        return bool(src in self.ternary_guard_lines and dst in self.ternary_guard_lines)
 
 
 def build_default_env() -> dict[str, Any]:
@@ -48,10 +47,8 @@ def build_default_env() -> dict[str, Any]:
     }
     get_android = getattr(sys, "getandroidapilevel", None)
     if callable(get_android):
-        try:
+        with contextlib.suppress(Exception):
             env["sys.getandroidapilevel()"] = int(get_android())
-        except Exception:
-            pass
     return env
 
 
@@ -136,27 +133,17 @@ def _eval_static_value(
         ):
             ok_base, base_val = _eval_static_value(node.func.value, env, aliases)
             ok_arg, arg_val = _eval_static_value(node.args[0], env, aliases)
-            if ok_base and ok_arg and isinstance(base_val, str):
-                if isinstance(arg_val, str) or (
-                    isinstance(arg_val, tuple) and all(isinstance(x, str) for x in arg_val)
-                ):
-                    return True, base_val.startswith(arg_val)
+            if (
+                ok_base
+                and ok_arg
+                and isinstance(base_val, str)
+                and (
+                    isinstance(arg_val, str)
+                    or (isinstance(arg_val, tuple) and all(isinstance(x, str) for x in arg_val))
+                )
+            ):
+                return True, base_val.startswith(arg_val)
         return False, None
-
-    if (
-        isinstance(node, ast.BoolOp)
-        and isinstance(node.op, ast.Or)
-        and len(node.values) == 2
-        and not isinstance(node.values[1], ast.Constant)
-    ):
-        # Support DI fallback pattern: `platform_override or sys.platform`
-        ok_l, _ = _eval_static_value(node.values[0], env, aliases)
-        ok_r, right_val = _eval_static_value(node.values[1], env, aliases)
-        if not ok_l and ok_r and isinstance(right_val, str):
-            return True, right_val
-        return False, None
-
-    return False, None
 
     if (
         isinstance(node, ast.BoolOp)
@@ -179,7 +166,7 @@ def eval_guard_expr(
     env: dict[str, Any],
     aliases: dict[str, Any] | None = None,
 ) -> bool | None:
-    """Three-valued static evaluator for guard expressions: returns True, False, or None (unknown)."""
+    """Three-valued static guard evaluator: returns True, False, or None (unknown)."""
     alias_map = aliases if aliases is not None else {}
 
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
@@ -317,7 +304,11 @@ def analyze_os_coverage_mask(
                 _visit_block(stmt.body, aliases)
                 continue
 
-            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            if (
+                isinstance(stmt, ast.Assign)
+                and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name)
+            ):
                 _visit_exprs(stmt.value, aliases)
                 name = stmt.targets[0].id
                 ok_val, val = _eval_static_value(stmt.value, effective_env, aliases)
@@ -331,7 +322,11 @@ def analyze_os_coverage_mask(
                         aliases.pop(name, None)
                 continue
 
-            if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
+            if (
+                isinstance(stmt, ast.AnnAssign)
+                and isinstance(stmt.target, ast.Name)
+                and stmt.value is not None
+            ):
                 _visit_exprs(stmt.value, aliases)
                 name = stmt.target.id
                 ok_val, val = _eval_static_value(stmt.value, effective_env, aliases)
@@ -362,13 +357,17 @@ def analyze_os_coverage_mask(
                     _visit_block(stmt.body, aliases)
                     for name in _collect_assigned_names(stmt.body):
                         aliases.pop(name, None)
-                    if stmt.body and isinstance(stmt.body[-1], (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+                    if stmt.body and isinstance(
+                        stmt.body[-1], (ast.Return, ast.Raise, ast.Break, ast.Continue)
+                    ):
                         _add_stmts(stmts[idx + 1 :])
                         break
                 else:
                     _visit_block(stmt.body, aliases)
                     _visit_block(stmt.orelse, aliases)
-                    for name in _collect_assigned_names(stmt.body) | _collect_assigned_names(stmt.orelse):
+                    for name in _collect_assigned_names(stmt.body) | _collect_assigned_names(
+                        stmt.orelse
+                    ):
                         aliases.pop(name, None)
                 continue
 
@@ -398,7 +397,11 @@ def analyze_os_coverage_mask(
         fn_spans = {name: _expr_line_span(fn) for name, fn in private_fns.items()}
         refs: dict[str, set[int]] = {name: set() for name in private_fns}
         for node in ast.walk(tree):
-            if isinstance(node, ast.Name) and node.id in refs and node.lineno not in fn_spans[node.id]:
+            if (
+                isinstance(node, ast.Name)
+                and node.id in refs
+                and node.lineno not in fn_spans[node.id]
+            ):
                 refs[node.id].add(node.lineno)
         changed = True
         while changed:
@@ -470,7 +473,9 @@ def run_coverage_rules(index: RepoIndex, config: PareConfig) -> list[Diagnostic]
         executed = set(fdata.get("executed_lines", []))
         missing = set(fdata.get("missing_lines", [])) - mask.inactive_lines
         executed_branches = [
-            tuple(b) for b in fdata.get("executed_branches", []) if isinstance(b, list) and len(b) == 2
+            tuple(b)
+            for b in fdata.get("executed_branches", [])
+            if isinstance(b, list) and len(b) == 2
         ]
         missing_branches = [
             tuple(b)
@@ -515,7 +520,9 @@ def run_coverage_rules(index: RepoIndex, config: PareConfig) -> list[Diagnostic]
                 file=config.coverage_artifact,
                 line=1,
                 col=1,
-                message=f"Project coverage {proj_pct:.1f}% is below floor {config.project_min:.1f}%",
+                message=(
+                    f"Project coverage {proj_pct:.1f}% is below floor {config.project_min:.1f}%"
+                ),
                 fingerprint=make_fingerprint("coverage/project-floor", config.coverage_artifact),
                 hint="Increase test coverage or adjust [rules.coverage].project_min.",
             )

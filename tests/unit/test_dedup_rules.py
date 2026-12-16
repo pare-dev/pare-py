@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from pare_py.rules.dedup import _jaccard
 
@@ -37,7 +37,9 @@ def test_dedup_exact_clone_and_burst_boundary(
     write_files(tmp_repo, {"src/pkg/c.py": "\n".join(f"def fn_{i}(x):\n{body}" for i in range(4))})
     code2, out2, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
     assert code2 == 0
-    exact_3 = [d for d in json.loads(out2)["diagnostics"] if d["rule_id"] == "dedup/exact-ast-clone"]
+    exact_3 = [
+        d for d in json.loads(out2)["diagnostics"] if d["rule_id"] == "dedup/exact-ast-clone"
+    ]
     assert len(exact_3) == 1
     assert "Burst circuit-breaker" in exact_3[0]["message"]
 
@@ -155,7 +157,9 @@ def test_dedup_disabled_rules_private_same_file_and_signature_edge_cases(
     assert code_on == 1
 
     # Run with all dedup rules disabled (exercises level is None skips for all 4 dedup rules)
-    code_off, out_off, _ = run_cli(["check", str(tmp_repo), "--format", "json", "--ignore", "dedup/*"])
+    code_off, out_off, _ = run_cli(
+        ["check", str(tmp_repo), "--format", "json", "--ignore", "dedup/*"]
+    )
     assert code_off == 0
     assert not any(d["rule_id"].startswith("dedup/") for d in json.loads(out_off)["diagnostics"])
 

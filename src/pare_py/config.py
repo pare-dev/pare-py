@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import fnmatch
+import tomllib
 from copy import deepcopy
 from dataclasses import dataclass, field
-import fnmatch
 from pathlib import Path
-import tomllib
 from typing import Any
 
 
@@ -280,7 +280,7 @@ def _validate_rules_table(rules: dict[str, Any], prefix: str) -> None:
 
 
 def find_vcs_root(start: Path) -> Path:
-    """Walk upward to find the nearest VCS/project root (.git, pare.toml, pyproject.toml), or return start."""
+    """Walk upward to find the nearest VCS/project root, or return start."""
     cur = start.resolve()
     if cur.is_file():
         cur = cur.parent
@@ -288,7 +288,9 @@ def find_vcs_root(start: Path) -> Path:
         if (parent / ".git").exists():
             return parent
     for parent in (cur, *cur.parents):
-        if any((parent / marker).is_file() for marker in ("pare.toml", ".pare.toml", "pyproject.toml")):
+        if any(
+            (parent / marker).is_file() for marker in ("pare.toml", ".pare.toml", "pyproject.toml")
+        ):
             return parent
     for parent in (cur, *cur.parents):
         if (parent / "src").is_dir() and (parent / "tests").is_dir():
@@ -297,7 +299,7 @@ def find_vcs_root(start: Path) -> Path:
 
 
 def discover_config_file(start: Path) -> Path | None:
-    """Walk upward to VCS root; stop at the first pare.toml / .pare.toml / pyproject.toml[tool.pare]."""
+    """Walk upward to VCS root; stop at first pare.toml / .pare.toml / pyproject.toml."""
     cur = start.resolve()
     if cur.is_file():
         cur = cur.parent
@@ -451,7 +453,9 @@ def _apply_rules_to_config(cfg: PareConfig, rules: dict[str, Any]) -> None:
     cov = rules.get("coverage", {})
     for slug in ("project-floor", "file-floor"):
         if slug in cov:
-            cfg.rule_levels[f"coverage/{slug}"] = _validate_rule_level(cov[slug], f"coverage/{slug}")
+            cfg.rule_levels[f"coverage/{slug}"] = _validate_rule_level(
+                cov[slug], f"coverage/{slug}"
+            )
     if "project_min" in cov:
         cfg.project_min = float(cov["project_min"])
     if "file_min" in cov:
@@ -471,7 +475,11 @@ def load_config(
 ) -> PareConfig:
     """Discover and load configuration for *target_path*."""
     root = find_vcs_root(target_path)
-    cfg_path = explicit_config.resolve() if explicit_config is not None else discover_config_file(target_path)
+    cfg_path = (
+        explicit_config.resolve()
+        if explicit_config is not None
+        else discover_config_file(target_path)
+    )
     if cfg_path is None:
         return PareConfig(root=root, config_path=None)
     raw, _ = _read_raw_toml(cfg_path, set())

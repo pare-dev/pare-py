@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import ast
-from copy import deepcopy
-from dataclasses import dataclass, field
 import fnmatch
 import os
+from copy import deepcopy
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pare_py.config import PareConfig
@@ -103,12 +103,12 @@ def _is_override_method(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
 def _is_ignored_guard(test: ast.expr, ignore_guards: set[str]) -> bool:
     if isinstance(test, ast.Name) and test.id in ignore_guards:
         return True
-    if isinstance(test, ast.Attribute) and test.attr in ignore_guards:
-        return True
-    return False
+    return bool(isinstance(test, ast.Attribute) and test.attr in ignore_guards)
 
 
-def _resolve_relative_module(current_module: str, is_pkg_init: bool, level: int, target: str | None) -> str:
+def _resolve_relative_module(
+    current_module: str, is_pkg_init: bool, level: int, target: str | None
+) -> str:
     parts = current_module.split(".") if current_module else []
     if not is_pkg_init and parts:
         parts = parts[:-1]
@@ -370,7 +370,11 @@ def _extract_dunder_all(tree: ast.Module) -> tuple[list[str], int, int] | None:
                     target_is_all = True
                     value = stmt.value
                     break
-        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.target.id == "__all__":
+        elif (
+            isinstance(stmt, ast.AnnAssign)
+            and isinstance(stmt.target, ast.Name)
+            and stmt.target.id == "__all__"
+        ):
             target_is_all = True
             value = stmt.value
         if target_is_all and isinstance(value, (ast.List, ast.Tuple)):
@@ -392,13 +396,14 @@ def _extract_module_symbols(tree: ast.Module) -> tuple[set[str], set[str], set[s
             defined.add(stmt.name)
             for dec in stmt.decorator_list:
                 if (
-                    isinstance(dec, ast.Attribute)
-                    and dec.attr == "fixture"
-                ) or (
-                    isinstance(dec, ast.Call)
-                    and isinstance(dec.func, ast.Attribute)
-                    and dec.func.attr == "fixture"
-                ) or (isinstance(dec, ast.Name) and dec.id == "fixture"):
+                    (isinstance(dec, ast.Attribute) and dec.attr == "fixture")
+                    or (
+                        isinstance(dec, ast.Call)
+                        and isinstance(dec.func, ast.Attribute)
+                        and dec.func.attr == "fixture"
+                    )
+                    or (isinstance(dec, ast.Name) and dec.id == "fixture")
+                ):
                     fixtures.add(stmt.name)
         elif isinstance(stmt, ast.ClassDef):
             defined.add(stmt.name)
@@ -630,7 +635,9 @@ def build_repo_index(
         if not ifile.module:
             continue
         index.import_graph[ifile.module] = _resolve_edges(ifile.module, ifile.runtime_imports)
-        index.module_import_graph[ifile.module] = _resolve_edges(ifile.module, ifile.module_runtime_imports)
+        index.module_import_graph[ifile.module] = _resolve_edges(
+            ifile.module, ifile.module_runtime_imports
+        )
 
     return index
 

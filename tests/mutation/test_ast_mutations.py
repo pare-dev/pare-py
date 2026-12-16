@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import ast
-from copy import deepcopy
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from copy import deepcopy
+from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC_DIR = REPO_ROOT / "src"
@@ -19,7 +19,11 @@ MUTATION_TARGETS: list[tuple[str, str, str]] = [
     ("pare_py/directives.py", "apply_suppression", "tests/conformance/test_spec_conformance.py"),
     ("pare_py/rules/dag.py", "_find_cycles", "tests/unit/test_dag_rules.py"),
     ("pare_py/rules/dedup.py", "_apply_burst_circuit_breaker", "tests/unit/test_dedup_rules.py"),
-    ("pare_py/rules/hygiene.py", "_has_tautological_assert", "tests/unit/test_hygiene_and_python_rules.py"),
+    (
+        "pare_py/rules/hygiene.py",
+        "_has_tautological_assert",
+        "tests/unit/test_hygiene_and_python_rules.py",
+    ),
     ("pare_py/rules/coverage.py", "is_branch_inactive", "tests/unit/test_coverage_mask.py"),
     ("pare_py/report.py", "filter_baseline", "tests/unit/test_report_and_baseline.py"),
 ]
@@ -34,7 +38,9 @@ def _mutate_first_decision(func_node: ast.FunctionDef) -> list[tuple[str, ast.Fu
     for idx, node in enumerate(ast.walk(func_node)):
         if isinstance(node, ast.Compare) and len(node.ops) == 1:
             op = node.ops[0]
-            if isinstance(op, (ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In, ast.NotIn)):
+            if isinstance(
+                op, (ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In, ast.NotIn)
+            ):
                 sites.append(("cmp", idx))
         elif isinstance(node, ast.BoolOp) and isinstance(node.op, (ast.And, ast.Or)):
             sites.append(("bool", idx))
@@ -71,7 +77,9 @@ def _mutate_first_decision(func_node: ast.FunctionDef) -> list[tuple[str, ast.Fu
     return mutants
 
 
-def _replace_function_in_tree(tree: ast.Module, func_name: str, replacement: ast.FunctionDef) -> ast.Module:
+def _replace_function_in_tree(
+    tree: ast.Module, func_name: str, replacement: ast.FunctionDef
+) -> ast.Module:
     new_tree = deepcopy(tree)
 
     class _Replacer(ast.NodeTransformer):
@@ -123,4 +131,6 @@ def test_deterministic_ast_mutations_achieve_100_percent_kill_score(tmp_path: Pa
                 survived.append(f"{rel_src}:{label} survived {test_file}")
 
     assert total_mutants >= 10
-    assert survived == [], f"Surviving mutants ({len(survived)}/{total_mutants}):\n" + "\n".join(survived)
+    assert survived == [], f"Surviving mutants ({len(survived)}/{total_mutants}):\n" + "\n".join(
+        survived
+    )

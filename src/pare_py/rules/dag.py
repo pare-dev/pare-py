@@ -6,7 +6,7 @@ from collections import deque
 
 from pare_py.config import PareConfig
 from pare_py.index import RepoIndex
-from pare_py.models import Diagnostic, SEVERITY_TO_STRENGTH, make_fingerprint, normalize_severity
+from pare_py.models import SEVERITY_TO_STRENGTH, Diagnostic, make_fingerprint, normalize_severity
 
 
 def _make_diag(
@@ -53,7 +53,7 @@ def _find_cycles(graph: dict[str, set[str]]) -> list[list[str]]:
                 cyc = stack[idx:]
                 min_idx = cyc.index(min(cyc))
                 canonical = tuple(cyc[min_idx:] + cyc[:min_idx])
-                cycles_by_key[canonical] = list(canonical) + [canonical[0]]
+                cycles_by_key[canonical] = [*list(canonical), canonical[0]]
         stack.pop()
         on_stack.remove(node)
 
@@ -71,7 +71,7 @@ def _transitive_imports(graph: dict[str, set[str]], start: str) -> set[str]:
         if cur in seen or cur == start:
             continue
         seen.add(cur)
-        queue.extend(graph.get(cur, ()) - seen)
+        queue.extend(graph.get(cur, set()) - seen)
     return seen
 
 
@@ -88,7 +88,9 @@ def run_dag_rules(
         for mod, targets in index.import_graph.items()
         if mod in source_mods
     }
-    cycle_raw_graph = index.import_graph if config.include_local_imports else index.module_import_graph
+    cycle_raw_graph = (
+        index.import_graph if config.include_local_imports else index.module_import_graph
+    )
     cycle_graph = {
         mod: {t for t in targets if t in source_mods}
         for mod, targets in cycle_raw_graph.items()
@@ -135,7 +137,11 @@ def run_dag_rules(
                 continue
             mod_layer = None
             for layer_name in fcfg.layers:
-                if ifile.module == layer_name or ifile.module.endswith("." + layer_name) or f".{layer_name}." in ifile.module:
+                if (
+                    ifile.module == layer_name
+                    or ifile.module.endswith("." + layer_name)
+                    or f".{layer_name}." in ifile.module
+                ):
                     mod_layer = layer_name
                     break
             if mod_layer is None:
@@ -159,7 +165,10 @@ def run_dag_rules(
                                 file=ifile.rel_path,
                                 line=ln,
                                 col=col,
-                                message=f"Layer '{mod_layer}' must not import from '{other_layer}' ({target_mod})",
+                                message=(
+                                f"Layer '{mod_layer}' must not import from "
+                                f"'{other_layer}' ({target_mod})"
+                            ),
                                 fp_parts=(ifile.rel_path, mod_layer, target_mod),
                                 hint=f"Allowed layers for '{mod_layer}': {sorted(allowed)}",
                             )
