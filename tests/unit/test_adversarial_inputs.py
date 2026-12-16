@@ -80,7 +80,13 @@ def test_directive_evasion_in_strings_and_escaping_relative_imports(
     write_files(
         tmp_repo,
         {
-            "src/pkg/a.py": "import typing as t\nfrom .... import ghost\nif t.TYPE_CHECKING:\n    import pkg.b\n",
+            "src/pkg/a.py": (
+                "import typing as t\n"
+                "from .... import ghost\n"
+                "if t.TYPE_CHECKING:\n"
+                "    import pkg.b\n"
+                "    from pkg import b\n"
+            ),
             "src/pkg/b.py": "import pkg.a\n",
             "tests/test_evade.py": '"""\n# pare: file-ignore hygiene/* -- fake\n"""\ndef test_bad():\n    assert True\n',
         },
@@ -146,3 +152,52 @@ def test_indexer_single_file_target_parent_import_and_fixture_decorators(
     )
     assert run_cli(["check", str(flat)])[0] == 0
     assert run_cli(["check", str(flat / "mod_a.py")])[0] == 0
+
+
+def test_indexer_gitignore_excludes_and_external_targets(
+    tmp_path: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+) -> None:
+    from unittest.mock import patch
+    from pare_py.config import PareConfig
+    from pare_py.index import _is_excluded, _load_gitignore_patterns, build_repo_index
+
+    assert _is_excluded("a/ignored_dir/b.py", ["ignored_dir"]) is True
+
+    proj = tmp_path / "gi_proj"
+    write_files(
+        proj,
+        {
+            ".gitignore": "# comment\n!keep.py\nignored_dir/\n*.skip.py\n",
+            "__init__.py": "from . import x\nfrom .sub import *\n",
+            "README.txt": "not python\n",
+            "sub/ignored_dir/skip.py": "X = 1\n",
+            "sub/a.skip.py": "Y = 2\n",
+            "sub/ok.py": (
+                "from ....ghost import x\n"
+                "__all__ = ['f', 123]\n"
+                "a, b = 1, 2\n"
+                "def dec(fn): return fn\n"
+                "@dec\n"
+                "def f():\n"
+                "    return (lambda v: v)(1)\n"
+            ),
+        },
+    )
+    cfg = PareConfig(root=proj, exclude=["", "ignored_dir", "*.skip.py"])
+    idx = build_repo_index(cfg)
+    assert [f.rel_path for f in idx.files] == ["__init__.py", "sub/ok.py"]
+
+    # Duplicate dir target & non-.py file target
+    idx_dup = build_repo_index(cfg, targets=[proj / "README.txt", proj, proj])
+    assert [f.rel_path for f in idx_dup.files] == ["__init__.py", "sub/ok.py"]
+
+    # Target directory outside config.root exercises relative_to ValueError fallback
+    other_root = tmp_path / "other_root"
+    other_root.mkdir()
+    idx_ext = build_repo_index(PareConfig(root=other_root), targets=[proj])
+    assert any(f.path.name == "ok.py" for f in idx_ext.files)
+
+    # OSError reading .gitignore returns []
+    with patch.object(Path, "read_text", side_effect=OSError("denied")):
+        assert _load_gitignore_patterns(proj) == []

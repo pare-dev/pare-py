@@ -298,7 +298,8 @@ def discover_config_file(start: Path) -> Path | None:
     if cur.is_file():
         cur = cur.parent
     vcs_root = find_vcs_root(cur)
-    for parent in (cur, *cur.parents):
+    parent = cur
+    while True:
         for name in ("pare.toml", ".pare.toml"):
             candidate = parent / name
             if candidate.is_file():
@@ -313,7 +314,7 @@ def discover_config_file(start: Path) -> Path | None:
                 return pyproject
         if parent == vcs_root:
             return None
-    return None  # pragma: no cover
+        parent = parent.parent
 
 
 def _read_raw_toml(path: Path, seen: set[Path]) -> tuple[dict[str, Any], bool]:

@@ -321,16 +321,18 @@ def test_coverage_evaluator_operators_private_helpers_and_disabled_rules(tmp_pat
         "import sys\n"
         "def _win_only() -> int:\n"
         "    return 42\n"
+        "def _active_only() -> int:\n"
+        "    return 1\n"
         "def main() -> int:\n"
         "    is_linux: bool = sys.platform == 'linux'\n"
         "    if is_linux:\n"
-        "        return 1\n"
+        "        return _active_only()\n"
         "    return _win_only()\n",
         encoding="utf-8",
     )
     mask = analyze_os_coverage_mask(cov_src, env={"sys.platform": "linux"})
     assert 3 in mask.inactive_lines
-    assert 8 in mask.inactive_lines
+    assert 10 in mask.inactive_lines
 
     cfg_off = PareConfig(root=tmp_path)
     cfg_off.rule_levels["coverage/project-floor"] = "off"
@@ -348,3 +350,65 @@ def test_build_default_env_android_api_level() -> None:
 
     with patch.object(sys, "getandroidapilevel", side_effect=RuntimeError("boom"), create=True):
         assert "sys.getandroidapilevel()" not in build_default_env()
+
+
+def test_coverage_mask_remaining_ast_and_artifact_edges(tmp_path: Path) -> None:
+    from pare_py.config import ConfigError
+    from pare_py.rules.coverage import _expr_line_span
+
+    # Non-located AST node
+    assert _expr_line_span(ast.Module(body=[], type_ignores=[])) == set()
+
+    # Unknown tuple element, unknown attribute, .lower() on int, .startswith(int), unknown Or, unhandled Compare
+    env = {"NUM": 5, "STR": "linux"}
+    for expr_str in [
+        "(UNKNOWN, 'a') == ('a', 'a')",
+        "unknown_obj.attr == 1",
+        "NUM.lower() == '5'",
+        "NUM.startswith('5')",
+        "STR.startswith(123)",
+        "STR.startswith((1, 2))",
+        "(a or b) == 'x'",
+    ]:
+        assert eval_guard_expr(ast.parse(expr_str, mode="eval").body, env) is None
+
+    # SyntaxError source file -> empty mask
+    bad_src = tmp_path / "bad.py"
+    bad_src.write_text("def broken(:\n", encoding="utf-8")
+    assert analyze_os_coverage_mask(bad_src).inactive_lines == frozenset()
+
+    # AnnAssign string alias, AnnAssign unknown alias, AugAssign & For inside dynamic block, decorated inactive fn
+    edge_src = tmp_path / "edge.py"
+    edge_src.write_text(
+        "import sys\n"
+        "def dec(fn): return fn\n"
+        "def run(flag, items):\n"
+        "    p: str = sys.platform\n"
+        "    q: str = items[0]\n"
+        "    if flag:\n"
+        "        p += 'x'\n"
+        "        items.x += 1\n"
+        "        v = 1 if flag else 2\n"
+        "        for p in items:\n"
+        "            pass\n"
+        "    if p == 'win32':\n"
+        "        return 1\n"
+        "    if sys.platform == 'win32':\n"
+        "        @dec\n"
+        "        def win_only():\n"
+        "            return 2\n"
+        "    return 0\n",
+        encoding="utf-8",
+    )
+    mask = analyze_os_coverage_mask(edge_src, env={"sys.platform": "linux"})
+    assert 13 not in mask.inactive_lines
+    assert 15 in mask.inactive_lines
+
+    # Invalid coverage.json schema -> ConfigError; non-dict file entry skipped
+    cov_json = tmp_path / "coverage.json"
+    cov_json.write_text(json.dumps({"files": "bad"}), encoding="utf-8")
+    with pytest.raises(ConfigError):
+        run_coverage_rules(RepoIndex(root=tmp_path), PareConfig(root=tmp_path))
+
+    cov_json.write_text(json.dumps({"files": {"bad.py": "not-a-dict"}}), encoding="utf-8")
+    assert run_coverage_rules(RepoIndex(root=tmp_path), PareConfig(root=tmp_path)) == []

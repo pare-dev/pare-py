@@ -81,3 +81,12 @@ def test_zero_non_stdlib_imports_in_src() -> None:
                     violations.append(f"{py_file.name}:{node.lineno} imports {top}")
 
     assert violations == [], f"Non-stdlib imports found: {violations}"
+
+
+def test_zero_pragma_no_cover_in_src() -> None:
+    offenders: list[str] = []
+    for py_file in sorted(SRC_ROOT.rglob("*.py")):
+        for idx, line in enumerate(py_file.read_text(encoding="utf-8").splitlines(), start=1):
+            if "pragma: no cover" in line:
+                offenders.append(f"{py_file.name}:{idx}")
+    assert offenders == [], f"Forbidden pragma: no cover found in src: {offenders}"

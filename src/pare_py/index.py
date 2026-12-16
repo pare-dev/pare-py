@@ -216,15 +216,16 @@ def _is_excluded(rel_posix: str, exclude_patterns: list[str]) -> bool:
 
 
 def _module_name_for_path(root: Path, path: Path) -> str:
-    rel = path.relative_to(root)
+    try:
+        rel = path.relative_to(root)
+    except ValueError:
+        return "" if path.name == "__init__.py" else path.stem
     parts = list(rel.parts)
-    if parts and parts[0] == "src" and len(parts) > 1:
+    if parts[0] == "src" and len(parts) > 1:
         parts = parts[1:]
-    if not parts:
-        return ""
     if parts[-1] == "__init__.py":
         parts = parts[:-1]
-    elif parts[-1].endswith(".py"):
+    else:
         parts[-1] = parts[-1][:-3]
     return ".".join(p for p in parts if p)
 

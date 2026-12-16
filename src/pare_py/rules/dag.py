@@ -36,8 +36,7 @@ def _make_diag(
 
 def _find_cycles(graph: dict[str, set[str]]) -> list[list[str]]:
     """Find deterministic elementary cycles in a directed graph."""
-    cycles: list[list[str]] = []
-    seen_canonical: set[tuple[str, ...]] = set()
+    cycles_by_key: dict[tuple[str, ...], list[str]] = {}
     visited: set[str] = set()
     on_stack: set[str] = set()
     stack: list[str] = []
@@ -54,16 +53,14 @@ def _find_cycles(graph: dict[str, set[str]]) -> list[list[str]]:
                 cyc = stack[idx:]
                 min_idx = cyc.index(min(cyc))
                 canonical = tuple(cyc[min_idx:] + cyc[:min_idx])
-                if canonical not in seen_canonical:
-                    seen_canonical.add(canonical)
-                    cycles.append(list(canonical) + [canonical[0]])
+                cycles_by_key[canonical] = list(canonical) + [canonical[0]]
         stack.pop()
         on_stack.remove(node)
 
     for mod in sorted(graph.keys()):
         if mod not in visited:
             _dfs(mod)
-    return cycles
+    return list(cycles_by_key.values())
 
 
 def _transitive_imports(graph: dict[str, set[str]], start: str) -> set[str]:
@@ -74,9 +71,7 @@ def _transitive_imports(graph: dict[str, set[str]], start: str) -> set[str]:
         if cur in seen or cur == start:
             continue
         seen.add(cur)
-        for nxt in graph.get(cur, ()):
-            if nxt not in seen:
-                queue.append(nxt)
+        queue.extend(graph.get(cur, ()) - seen)
     return seen
 
 
@@ -103,12 +98,15 @@ def run_dag_rules(
         if level is None:
             continue
         chain = " -> ".join(cycle)
-        line, col = 1, 1
         target_next = cycle[1]
-        for imp_mod, imp_ln, imp_col in ifile.runtime_imports:
-            if imp_mod == target_next or imp_mod.startswith(target_next + "."):
-                line, col = imp_ln, imp_col
-                break
+        line, col = next(
+            (
+                (imp_ln, imp_col)
+                for imp_mod, imp_ln, imp_col in ifile.runtime_imports
+                if imp_mod == target_next or imp_mod.startswith(target_next + ".")
+            ),
+            (1, 1),
+        )
         diagnostics.append(
             _make_diag(
                 "dag/import-cycle",

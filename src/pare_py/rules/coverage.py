@@ -61,20 +61,16 @@ def _expr_line_span(node: ast.AST) -> set[int]:
         return set()
     end = getattr(node, "end_lineno", start) or start
     decs = getattr(node, "decorator_list", None)
-    if isinstance(decs, list) and decs:
-        dec_starts = [getattr(d, "lineno", start) for d in decs if getattr(d, "lineno", None) is not None]
-        if dec_starts:
-            start = min(start, *dec_starts)
+    if decs:
+        start = min(start, *(d.lineno for d in decs))
     return set(range(start, end + 1))
 
 
 def _stmt_start_line(stmt: ast.stmt) -> int:
     start = stmt.lineno
     decs = getattr(stmt, "decorator_list", None)
-    if isinstance(decs, list) and decs:
-        dec_starts = [getattr(d, "lineno", start) for d in decs if getattr(d, "lineno", None) is not None]
-        if dec_starts:
-            start = min(start, *dec_starts)
+    if decs:
+        start = min(start, *(d.lineno for d in decs))
     return start
 
 
@@ -141,9 +137,9 @@ def _eval_static_value(
             ok_base, base_val = _eval_static_value(node.func.value, env, aliases)
             ok_arg, arg_val = _eval_static_value(node.args[0], env, aliases)
             if ok_base and ok_arg and isinstance(base_val, str):
-                if isinstance(arg_val, str):
-                    return True, base_val.startswith(arg_val)
-                if isinstance(arg_val, tuple) and all(isinstance(x, str) for x in arg_val):
+                if isinstance(arg_val, str) or (
+                    isinstance(arg_val, tuple) and all(isinstance(x, str) for x in arg_val)
+                ):
                     return True, base_val.startswith(arg_val)
         return False, None
 
@@ -198,12 +194,11 @@ def eval_guard_expr(
             if all(v is True for v in vals):
                 return True
             return None
-        if isinstance(node.op, ast.Or):
-            if any(v is True for v in vals):
-                return True
-            if all(v is False for v in vals):
-                return False
-            return None
+        if any(v is True for v in vals):
+            return True
+        if all(v is False for v in vals):
+            return False
+        return None
 
     if isinstance(node, ast.Compare) and len(node.ops) == 1 and len(node.comparators) == 1:
         ok_l, left = _eval_static_value(node.left, env, alias_map)
@@ -230,8 +225,7 @@ def eval_guard_expr(
                 return bool(left not in right)
             if isinstance(op, ast.Is):
                 return bool(left is right)
-            if isinstance(op, ast.IsNot):
-                return bool(left is not right)
+            return bool(left is not right)
         except TypeError:
             return None
 
@@ -361,11 +355,10 @@ def analyze_os_coverage_mask(
                         aliases.pop(name, None)
                 elif res is True:
                     _add_stmts(stmt.orelse)
-                    if stmt.body:
-                        b_start = _stmt_start_line(stmt.body[0])
-                        b_end = max(getattr(s, "end_lineno", s.lineno) or s.lineno for s in stmt.body)
-                        for ln in _expr_line_span(stmt.test) | {stmt.lineno}:
-                            always_true_if_bodies[ln] = (b_start, b_end)
+                    b_start = _stmt_start_line(stmt.body[0])
+                    b_end = max(getattr(s, "end_lineno", s.lineno) or s.lineno for s in stmt.body)
+                    for ln in _expr_line_span(stmt.test) | {stmt.lineno}:
+                        always_true_if_bodies[ln] = (b_start, b_end)
                     _visit_block(stmt.body, aliases)
                     for name in _collect_assigned_names(stmt.body):
                         aliases.pop(name, None)
@@ -405,10 +398,8 @@ def analyze_os_coverage_mask(
         fn_spans = {name: _expr_line_span(fn) for name, fn in private_fns.items()}
         refs: dict[str, set[int]] = {name: set() for name in private_fns}
         for node in ast.walk(tree):
-            if isinstance(node, ast.Name) and node.id in refs:
-                ln = getattr(node, "lineno", None)
-                if ln is not None and ln not in fn_spans[node.id]:
-                    refs[node.id].add(ln)
+            if isinstance(node, ast.Name) and node.id in refs and node.lineno not in fn_spans[node.id]:
+                refs[node.id].add(node.lineno)
         changed = True
         while changed:
             changed = False
@@ -417,8 +408,7 @@ def analyze_os_coverage_mask(
                 if ref_lines and ref_lines.issubset(inactive):
                     before = len(inactive)
                     _add_stmts(fn.body)
-                    if len(inactive) > before:
-                        changed = True
+                    changed = changed or len(inactive) > before
 
     return OsCoverageMask(
         inactive_lines=frozenset(inactive),

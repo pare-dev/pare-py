@@ -126,7 +126,7 @@ def test_dag_diamond_graph_and_non_layer_import(
             "src/pkg/ui/__init__.py": "",
             "src/pkg/util.py": "X = 1\n",
             "src/pkg/core/a.py": "import pkg.util\nimport pkg.core.b\nimport pkg.core.c\n",
-            "src/pkg/core/b.py": "import pkg.util\n",
+            "src/pkg/core/b.py": "import pkg.util\nimport pkg.core.c\n",
             "src/pkg/core/c.py": "import pkg.util\n",
         },
     )

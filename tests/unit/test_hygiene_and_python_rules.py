@@ -148,11 +148,13 @@ def test_hygiene_bypass_error_mode_and_non_tautological_compare(
             "tests/test_a.py": (
                 "import pkg.a\n"
                 "def test_cmp():\n"
-                "    obj = []\n"
-                "    len(obj)\n"
-                "    obj.append(1)\n"
                 "    assert pkg.a.x != pkg.a.y\n"
                 "    assert pkg.a.x == pkg.a.y\n"
+                "def test_calls_without_assert():\n"
+                "    obj = []\n"
+                "    (lambda: None)()\n"
+                "    len(obj)\n"
+                "    obj.append(1)\n"
             ),
         },
     )
