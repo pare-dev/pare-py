@@ -214,7 +214,7 @@ def test_hygiene_disabled_on_test_file_and_token_error_in_bypass_scan(
         module="bad",
         is_test=False,
         is_conftest=False,
-        source="x = 'unclosed\n",
+        source='x = """unclosed\n',
         directives=FileDirectives(),
     )
     assert _scan_ad_hoc_bypasses(bad_ifile, PareConfig(root=tmp_repo)) == []

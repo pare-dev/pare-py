@@ -29,7 +29,7 @@ def test_parse_all_directive_actions_and_metadata() -> None:
 
 
 def test_directives_fallback_on_token_error_and_noop_suppression() -> None:
-    fd_err = parse_file_directives("x = 'unclosed\n# pare: ignore dag/import-cycle -- ok\n")
+    fd_err = parse_file_directives('x = """unclosed\n# pare: ignore dag/import-cycle -- ok\n')
     assert len(fd_err.directives) == 1
 
     diag = Diagnostic(
