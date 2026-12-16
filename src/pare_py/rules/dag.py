@@ -88,9 +88,15 @@ def run_dag_rules(
         for mod, targets in index.import_graph.items()
         if mod in source_mods
     }
+    cycle_raw_graph = index.import_graph if config.include_local_imports else index.module_import_graph
+    cycle_graph = {
+        mod: {t for t in targets if t in source_mods}
+        for mod, targets in cycle_raw_graph.items()
+        if mod in source_mods
+    }
 
     # 1. dag/import-cycle
-    for cycle in _find_cycles(source_graph):
+    for cycle in _find_cycles(cycle_graph):
         head = cycle[0]
         ifile = index.module_to_file[head]
         fcfg = file_configs.get(ifile.rel_path, config)

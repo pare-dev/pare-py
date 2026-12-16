@@ -133,3 +133,30 @@ def test_dag_diamond_graph_and_non_layer_import(
     code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
     assert code == 0
     assert any(d["rule_id"] == "dag/import-budget" for d in json.loads(out)["diagnostics"])
+
+
+def test_dag_deferred_function_local_import_cycle_opt_in(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    write_files(
+        tmp_repo,
+        {
+            "src/pkg/a.py": "import pkg.b\nX = 1\n",
+            "src/pkg/b.py": "def lazy():\n    import pkg.a\n    from pkg.a import X\n    return X\n",
+        },
+    )
+    # Default (include_local_imports = False): lazy function-local import does NOT trigger cycle
+    code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code == 0
+    assert not any(d["rule_id"] == "dag/import-cycle" for d in json.loads(out)["diagnostics"])
+
+    # Opt-in (include_local_imports = True): triggers dag/import-cycle
+    write_files(
+        tmp_repo,
+        {"pare.toml": "version = 1\n[languages.python.rules.dag]\ninclude_local_imports = true\n"},
+    )
+    code2, out2, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code2 == 1
+    assert any(d["rule_id"] == "dag/import-cycle" for d in json.loads(out2)["diagnostics"])

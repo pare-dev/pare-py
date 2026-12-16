@@ -158,3 +158,33 @@ def test_dedup_disabled_rules_private_same_file_and_signature_edge_cases(
     code_off, out_off, _ = run_cli(["check", str(tmp_repo), "--format", "json", "--ignore", "dedup/*"])
     assert code_off == 0
     assert not any(d["rule_id"].startswith("dedup/") for d in json.loads(out_off)["diagnostics"])
+
+
+def test_dedup_ignores_entrypoint_main_and_symmetric_crud_pairs(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    write_files(
+        tmp_repo,
+        {
+            "pare.toml": "version = 1\n[rules.dedup]\nignore_symbols = ['main', 'cli']\n",
+            "src/pkg/a.py": (
+                "def main():\n    return 0\n"
+                "def mask_value(secret, token):\n"
+                "    if not secret:\n        return ''\n"
+                "    return '*' * len(token)\n"
+            ),
+            "src/pkg/b.py": (
+                "def main():\n    return 1\n"
+                "def unmask_value(secret, token):\n"
+                "    for ch in token:\n        secret = secret.replace(ch, '')\n"
+                "    return {secret: len(token)}\n"
+            ),
+        },
+    )
+    code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code == 0
+    ids = {d["rule_id"] for d in json.loads(out)["diagnostics"]}
+    assert "dedup/duplicate-symbol" not in ids
+    assert "dedup/similar-signature" not in ids

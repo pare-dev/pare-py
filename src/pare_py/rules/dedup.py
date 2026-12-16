@@ -201,7 +201,7 @@ def run_dedup_rules(
         if name_sim < config.name_similarity_threshold:
             continue
         param_sim = _jaccard(a.params, b.params)
-        if param_sim >= config.param_jaccard_threshold:
+        if param_sim >= config.param_jaccard_threshold and _jaccard(a.kgrams, b.kgrams) >= 0.35:
             fcfg = file_configs.get(b.file, config)
             level = fcfg.effective_rule_level("dedup/similar-signature")
             if level is None:
@@ -226,9 +226,10 @@ def run_dedup_rules(
             )
 
     # 4. dedup/duplicate-symbol (exact module-level free-function name collisions across modules)
+    ignored_syms = set(config.ignore_symbols)
     by_name: dict[str, list[IndexedFunction]] = defaultdict(list)
     for fn in top_level_funcs:
-        if fn.name.startswith("_"):
+        if fn.name.startswith("_") or fn.name in ignored_syms:
             continue
         by_name[fn.name].append(fn)
 

@@ -111,6 +111,11 @@ def _scan_ad_hoc_bypasses(ifile: IndexedFile, config: PareConfig) -> list[Diagno
                 )
             )
         else:
+            bypass_hint = (
+                "Attach a rationale using `-- <reason>`."
+                if codes
+                else "Specify the exact error code and attach a rationale using `-- <reason>`."
+            )
             if config.governance.require_suppression_reason or level == "error":
                 diags.append(
                     Diagnostic(
@@ -124,7 +129,7 @@ def _scan_ad_hoc_bypasses(ifile: IndexedFile, config: PareConfig) -> list[Diagno
                         col=col,
                         message=f"Bare/unexplained ad-hoc bypass `{kind}{codes}`",
                         fingerprint=fp,
-                        hint="Specify the exact error code and attach a rationale using `-- <reason>`.",
+                        hint=bypass_hint,
                     )
                 )
             else:
@@ -140,7 +145,7 @@ def _scan_ad_hoc_bypasses(ifile: IndexedFile, config: PareConfig) -> list[Diagno
                         col=col,
                         message=f"Bare/unexplained ad-hoc bypass `{kind}{codes}`",
                         fingerprint=fp,
-                        hint="Specify the exact error code and attach a rationale using `-- <reason>`.",
+                        hint=bypass_hint,
                     )
                 )
     return diags

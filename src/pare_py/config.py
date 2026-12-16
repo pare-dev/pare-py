@@ -31,6 +31,7 @@ VALID_DAG_KEYS = frozenset(
         "import-budget",
         "max_transitive_imports",
         "ignore_guards",
+        "include_local_imports",
         "layers",
     }
 )
@@ -46,6 +47,7 @@ VALID_DEDUP_KEYS = frozenset(
         "param_jaccard_threshold",
         "method_mode",
         "burst_threshold",
+        "ignore_symbols",
     }
 )
 VALID_HYGIENE_KEYS = frozenset(
@@ -137,6 +139,7 @@ class PareConfig:
     rule_levels: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_RULE_LEVELS))
     max_transitive_imports: int = 25
     ignore_guards: list[str] = field(default_factory=lambda: ["TYPE_CHECKING"])
+    include_local_imports: bool = False
     layers: dict[str, list[str]] = field(default_factory=dict)
     min_statements: int = 8
     jaccard_threshold: float = 0.85
@@ -144,6 +147,7 @@ class PareConfig:
     param_jaccard_threshold: float = 0.75
     method_mode: str = "scan"
     burst_threshold: int = 10
+    ignore_symbols: list[str] = field(default_factory=lambda: ["main"])
     forbidden_name_patterns: list[str] = field(
         default_factory=lambda: [r"^test_(?:c\d+_|cluster_|phase_)"]
     )
@@ -402,6 +406,8 @@ def _apply_rules_to_config(cfg: PareConfig, rules: dict[str, Any]) -> None:
         cfg.max_transitive_imports = int(dag["max_transitive_imports"])
     if "ignore_guards" in dag:
         cfg.ignore_guards = list(dag["ignore_guards"])
+    if "include_local_imports" in dag:
+        cfg.include_local_imports = bool(dag["include_local_imports"])
     if "layers" in dag:
         cfg.layers = {str(k): list(v) for k, v in dag["layers"].items()}
 
@@ -424,6 +430,8 @@ def _apply_rules_to_config(cfg: PareConfig, rules: dict[str, Any]) -> None:
         cfg.method_mode = mode
     if "burst_threshold" in dedup:
         cfg.burst_threshold = int(dedup["burst_threshold"])
+    if "ignore_symbols" in dedup:
+        cfg.ignore_symbols = [str(s) for s in dedup["ignore_symbols"]]
 
     hyg = rules.get("hygiene", {})
     for slug in (

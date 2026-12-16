@@ -223,3 +223,25 @@ def test_hygiene_disabled_on_test_file_and_token_error_in_bypass_scan(
         directives=FileDirectives(),
     )
     assert _scan_ad_hoc_bypasses(bad_ifile, PareConfig(root=tmp_repo)) == []
+
+
+def test_ad_hoc_bypass_hint_tailored_for_coded_vs_bare(
+    tmp_repo: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    write_files(
+        tmp_repo,
+        {
+            "src/pkg/hints.py": (
+                "a = 1  # type: ignore\n"
+                "b = 2  # type: ignore[index]\n"
+            )
+        },
+    )
+    code, out, _ = run_cli(["check", str(tmp_repo), "--format", "json"])
+    assert code == 0
+    byp = [d for d in json.loads(out)["diagnostics"] if d["rule_id"] == "hygiene/ad-hoc-bypass"]
+    assert len(byp) == 2
+    assert byp[0]["hint"] == "Specify the exact error code and attach a rationale using `-- <reason>`."
+    assert byp[1]["hint"] == "Attach a rationale using `-- <reason>`."

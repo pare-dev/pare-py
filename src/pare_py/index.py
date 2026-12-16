@@ -156,6 +156,7 @@ class IndexedFile:
     directives: FileDirectives
     has_sys_platform_guard: bool = False
     runtime_imports: list[tuple[str, int, int]] = field(default_factory=list)
+    module_runtime_imports: list[tuple[str, int, int]] = field(default_factory=list)
     all_imports: set[str] = field(default_factory=set)
     functions: list[IndexedFunction] = field(default_factory=list)
     top_level_functions: list[IndexedFunction] = field(default_factory=list)
@@ -174,6 +175,7 @@ class RepoIndex:
     package_names: set[str] = field(default_factory=set)
     module_to_file: dict[str, IndexedFile] = field(default_factory=dict)
     import_graph: dict[str, set[str]] = field(default_factory=dict)
+    module_import_graph: dict[str, set[str]] = field(default_factory=dict)
     conftest_fixtures: set[str] = field(default_factory=set)
     assert_helpers: set[str] = field(default_factory=set)
 
@@ -276,15 +278,20 @@ def _collect_imports(
     is_pkg_init: bool,
     ignore_guards: set[str],
     runtime_out: list[tuple[str, int, int]],
+    module_runtime_out: list[tuple[str, int, int]],
     all_out: set[str],
     in_ignored_guard: bool = False,
+    in_function: bool = False,
 ) -> None:
     for stmt in stmts:
         if isinstance(stmt, ast.Import):
             for alias in stmt.names:
                 all_out.add(alias.name)
                 if not in_ignored_guard:
-                    runtime_out.append((alias.name, stmt.lineno, stmt.col_offset + 1))
+                    entry = (alias.name, stmt.lineno, stmt.col_offset + 1)
+                    runtime_out.append(entry)
+                    if not in_function:
+                        module_runtime_out.append(entry)
         elif isinstance(stmt, ast.ImportFrom):
             resolved = (
                 _resolve_relative_module(current_module, is_pkg_init, stmt.level, stmt.module)
@@ -294,7 +301,10 @@ def _collect_imports(
             if resolved:
                 all_out.add(resolved)
                 if not in_ignored_guard:
-                    runtime_out.append((resolved, stmt.lineno, stmt.col_offset + 1))
+                    entry = (resolved, stmt.lineno, stmt.col_offset + 1)
+                    runtime_out.append(entry)
+                    if not in_function:
+                        module_runtime_out.append(entry)
         elif isinstance(stmt, ast.If):
             guarded = in_ignored_guard or _is_ignored_guard(stmt.test, ignore_guards)
             _collect_imports(
@@ -303,8 +313,10 @@ def _collect_imports(
                 is_pkg_init=is_pkg_init,
                 ignore_guards=ignore_guards,
                 runtime_out=runtime_out,
+                module_runtime_out=module_runtime_out,
                 all_out=all_out,
                 in_ignored_guard=guarded,
+                in_function=in_function,
             )
             _collect_imports(
                 stmt.orelse,
@@ -312,10 +324,13 @@ def _collect_imports(
                 is_pkg_init=is_pkg_init,
                 ignore_guards=ignore_guards,
                 runtime_out=runtime_out,
+                module_runtime_out=module_runtime_out,
                 all_out=all_out,
                 in_ignored_guard=in_ignored_guard,
+                in_function=in_function,
             )
         else:
+            child_in_fn = in_function or isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef))
             for attr in ("body", "orelse", "finalbody"):
                 sub = getattr(stmt, attr, None)
                 if isinstance(sub, list) and sub and isinstance(sub[0], ast.stmt):
@@ -325,8 +340,10 @@ def _collect_imports(
                         is_pkg_init=is_pkg_init,
                         ignore_guards=ignore_guards,
                         runtime_out=runtime_out,
+                        module_runtime_out=module_runtime_out,
                         all_out=all_out,
                         in_ignored_guard=in_ignored_guard,
+                        in_function=child_in_fn,
                     )
             if isinstance(stmt, ast.Try):
                 for handler in stmt.handlers:
@@ -336,8 +353,10 @@ def _collect_imports(
                         is_pkg_init=is_pkg_init,
                         ignore_guards=ignore_guards,
                         runtime_out=runtime_out,
+                        module_runtime_out=module_runtime_out,
                         all_out=all_out,
                         in_ignored_guard=in_ignored_guard,
+                        in_function=child_in_fn,
                     )
 
 
@@ -532,6 +551,7 @@ def build_repo_index(
 
         directives = parse_file_directives(source)
         runtime_imports: list[tuple[str, int, int]] = []
+        module_runtime_imports: list[tuple[str, int, int]] = []
         all_imports: set[str] = set()
         _collect_imports(
             tree.body,
@@ -539,6 +559,7 @@ def build_repo_index(
             is_pkg_init=is_pkg_init,
             ignore_guards=ignore_guards,
             runtime_out=runtime_imports,
+            module_runtime_out=module_runtime_imports,
             all_out=all_imports,
         )
 
@@ -567,6 +588,7 @@ def build_repo_index(
             directives=directives,
             has_sys_platform_guard="sys.platform" in source,
             runtime_imports=runtime_imports,
+            module_runtime_imports=module_runtime_imports,
             all_imports=all_imports,
             functions=funcs,
             top_level_functions=top_funcs,
@@ -586,25 +608,29 @@ def build_repo_index(
             if fn.name.startswith(("assert_", "verify_", "check_")):
                 index.assert_helpers.add(fn.name)
 
-    # Build internal runtime import graph for source modules
+    # Build internal runtime import graphs (all runtime + module-scope only)
     known_modules = set(index.module_to_file.keys())
-    for ifile in index.files:
-        if not ifile.module:
-            continue
+
+    def _resolve_edges(mod: str, imports: list[tuple[str, int, int]]) -> set[str]:
         edges: set[str] = set()
-        for target, _ln, _col in ifile.runtime_imports:
-            if target in known_modules and target != ifile.module:
+        for target, _ln, _col in imports:
+            if target in known_modules and target != mod:
                 edges.add(target)
             else:
-                # Match parent package if importing a symbol from a module
                 parts = target.split(".")
                 while len(parts) > 1:
                     parts.pop()
                     cand = ".".join(parts)
-                    if cand in known_modules and cand != ifile.module:
+                    if cand in known_modules and cand != mod:
                         edges.add(cand)
                         break
-        index.import_graph[ifile.module] = edges
+        return edges
+
+    for ifile in index.files:
+        if not ifile.module:
+            continue
+        index.import_graph[ifile.module] = _resolve_edges(ifile.module, ifile.runtime_imports)
+        index.module_import_graph[ifile.module] = _resolve_edges(ifile.module, ifile.module_runtime_imports)
 
     return index
 
