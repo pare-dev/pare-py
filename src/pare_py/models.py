@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 SPEC_REF = "v0.1.0"
 
 Severity = Literal["error", "warning", "note"]
