@@ -1,3 +1,8 @@
+---
+name: pare-py
+description: Use pare-py to navigate module topology, detect duplicate helpers, and enforce structural, coverage, and hygiene invariants in Python repositories.
+---
+
 <!-- BEGIN MANAGED: SKILL.base.md -->
 # `pare` Structural Hygiene Skill
 

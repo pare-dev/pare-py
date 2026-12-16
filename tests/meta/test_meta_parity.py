@@ -90,3 +90,12 @@ def test_zero_pragma_no_cover_in_src() -> None:
             if "pragma: no cover" in line:
                 offenders.append(f"{py_file.name}:{idx}")
     assert offenders == [], f"Forbidden pragma: no cover found in src: {offenders}"
+
+
+def test_skill_md_has_valid_yaml_frontmatter() -> None:
+    lines = (REPO_ROOT / "skills" / "pare-py" / "SKILL.md").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "---"
+    end_idx = lines.index("---", 1)
+    fm_lines = lines[1:end_idx]
+    assert any(line.strip() == "name: pare-py" for line in fm_lines)
+    assert any(line.strip().startswith("description:") and len(line.strip()) > 15 for line in fm_lines)
