@@ -54,14 +54,13 @@ def _has_unguarded_killpg_patch(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> t
     return None
 
 
-def _has_unstubbed_termios_or_tty(tree: ast.AST, fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+def _has_unstubbed_termios_or_tty(has_file_platform_guard: bool, fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     src = ast.unparse(fn)
     if "termios" not in src and "tty." not in src:
         return False
     if "sys.modules" in src or "sys.platform" in src or "os.name" in src:
         return False
-    tree_src = ast.unparse(tree)
-    return "sys.platform" not in tree_src
+    return not has_file_platform_guard
 
 
 def run_python_ext_rules(
@@ -148,7 +147,7 @@ def run_python_ext_rules(
                     )
 
             tty_level = fcfg.effective_rule_level("python/unstubbed-termios-tty")
-            if tty_level is not None and _has_unstubbed_termios_or_tty(ifile.tree, fn.node):
+            if tty_level is not None and fn.node is not None and _has_unstubbed_termios_or_tty(ifile.has_sys_platform_guard, fn.node):
                 sev = normalize_severity(tty_level)
                 diagnostics.append(
                     Diagnostic(

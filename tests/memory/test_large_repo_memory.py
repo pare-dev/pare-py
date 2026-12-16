@@ -189,3 +189,39 @@ def test_large_coverage_json_with_platform_branch_masking(tmp_path: Path) -> Non
     assert diags == []
     assert elapsed < 15.0, f"Large coverage.json check took {elapsed:.2f}s"
     assert peak < 128 * 1024 * 1024, f"Peak memory {peak / (1024 * 1024):.1f} MiB exceeded limit"
+
+
+@pytest.mark.memory
+def test_populated_venv_is_pruned_with_low_memory_and_fast_runtime(
+    tmp_path: Path,
+    run_cli: Callable[[list[str]], tuple[int, str, str]],
+) -> None:
+    """A populated fake .venv (300 files) + dense repo functions must be pruned rapidly with low memory."""
+    src = tmp_path / "src" / "app"
+    venv = tmp_path / ".venv" / "lib" / "python3.12" / "site-packages"
+    src.mkdir(parents=True)
+    venv.mkdir(parents=True)
+    (src / "__init__.py").write_text("", encoding="utf-8")
+    for idx in range(50):
+        (src / f"m_{idx}.py").write_text(
+            f"def work_{idx}(a: int, b: int) -> int:\n    return a + b + {idx}\n",
+            encoding="utf-8",
+        )
+    for idx in range(300):
+        (venv / f"dep_{idx}.py").write_text(
+            f"def site_fn_{idx}(x, y, z):\n    return x + y + z + {idx}\n" * 5,
+            encoding="utf-8",
+        )
+
+    tracemalloc.start()
+    start = time.perf_counter()
+    try:
+        code, _out, _err = run_cli(["check", str(tmp_path), "--format", "json"])
+        elapsed = time.perf_counter() - start
+        _cur, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert code == 0
+    assert elapsed < 3.0, f"Check with populated .venv took {elapsed:.2f}s"
+    assert peak < 64 * 1024 * 1024, f"Peak memory {peak / (1024 * 1024):.1f} MiB exceeded 64 MiB"

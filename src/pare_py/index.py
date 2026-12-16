@@ -140,7 +140,7 @@ class IndexedFunction:
     stmt_count: int
     normalized_body: str
     kgrams: frozenset[str]
-    node: ast.FunctionDef | ast.AsyncFunctionDef
+    node: ast.FunctionDef | ast.AsyncFunctionDef | None = None
 
 
 @dataclass
@@ -153,8 +153,8 @@ class IndexedFile:
     is_test: bool
     is_conftest: bool
     source: str
-    tree: ast.Module
     directives: FileDirectives
+    has_sys_platform_guard: bool = False
     runtime_imports: list[tuple[str, int, int]] = field(default_factory=list)
     all_imports: set[str] = field(default_factory=set)
     functions: list[IndexedFunction] = field(default_factory=list)
@@ -184,6 +184,37 @@ class RepoIndex:
     @property
     def test_files(self) -> list[IndexedFile]:
         return [f for f in self.files if f.is_test]
+
+
+ALWAYS_PRUNE_DIRS = frozenset(
+    {
+        ".git",
+        ".hg",
+        ".svn",
+        ".venv",
+        "venv",
+        ".env",
+        "__pycache__",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".nox",
+        "node_modules",
+        "build",
+        "dist",
+        "target",
+    }
+)
+
+
+def _should_prune_dir(dir_path: Path, rel_posix: str, exclude: list[str]) -> bool:
+    name = dir_path.name
+    if name in ALWAYS_PRUNE_DIRS or name.endswith(".egg-info"):
+        return True
+    if (dir_path / "pyvenv.cfg").is_file():
+        return True
+    return _is_excluded(rel_posix, exclude)
 
 
 def _load_gitignore_patterns(root: Path) -> list[str]:
@@ -379,6 +410,7 @@ def _index_functions(
     rel_path: str,
     module: str,
     class_name: str | None,
+    keep_test_nodes: bool,
     out_all: list[IndexedFunction],
     out_top: list[IndexedFunction],
 ) -> None:
@@ -400,7 +432,7 @@ def _index_functions(
                 stmt_count=_count_body_statements(stmt.body),
                 normalized_body=normalize_ast_body(stmt.body),
                 kgrams=extract_ast_kgrams(stmt.body),
-                node=stmt,
+                node=stmt if (keep_test_nodes and stmt.name.startswith("test_")) else None,
             )
             out_all.append(fn)
             if class_name is None:
@@ -412,6 +444,7 @@ def _index_functions(
                 rel_path=rel_path,
                 module=module,
                 class_name=nested_name,
+                keep_test_nodes=keep_test_nodes,
                 out_all=out_all,
                 out_top=out_top,
             )
@@ -449,7 +482,7 @@ def _discover_python_files(root: Path, targets: list[Path], config: PareConfig) 
                     rel = child.relative_to(root).as_posix()
                 except ValueError:
                     rel = d
-                if not _is_excluded(rel, exclude):
+                if not _should_prune_dir(child, rel, exclude):
                     pruned.append(d)
             dirnames[:] = pruned
             for fname in sorted(filenames):
@@ -519,6 +552,7 @@ def build_repo_index(
             rel_path=rel_path,
             module=module,
             class_name=None,
+            keep_test_nodes=is_test and not is_conftest,
             out_all=funcs,
             out_top=top_funcs,
         )
@@ -530,8 +564,8 @@ def build_repo_index(
             is_test=is_test,
             is_conftest=is_conftest,
             source=source,
-            tree=tree,
             directives=directives,
+            has_sys_platform_guard="sys.platform" in source,
             runtime_imports=runtime_imports,
             all_imports=all_imports,
             functions=funcs,

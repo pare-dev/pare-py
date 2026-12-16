@@ -134,7 +134,7 @@ def test_dedup_disabled_rules_private_same_file_and_signature_edge_cases(
                 "def do_alpha():\n    return 1\n"
                 "def do_alphas():\n    return 2\n"
                 "def calc_item(alpha):\n    return alpha\n"
-                "def calc_items(beta):\n    return beta\n"
+                "def calc_items(alpha, beta, gamma, delta):\n    return alpha + beta + gamma + delta\n"
                 "def dup_local(v):\n    return v\n"
                 "def dup_local(v):\n    return v + 1\n"
                 "class C1:\n    def run_a(self, v):\n        return v\n"
@@ -143,7 +143,9 @@ def test_dedup_disabled_rules_private_same_file_and_signature_edge_cases(
                 "def exact_2(y):\n    a = y + 1\n    b = a + 2\n    return b\n"
                 "def near_1(x):\n    a = x + 1\n    b = a + 2\n    c = b + 3\n    return c\n"
                 "def near_2(x):\n    a = x + 1\n    b = a + 2\n    c = b + 3\n    d = c + 4\n    return d\n"
-                "def dissimilar(items):\n    out = []\n    for it in items:\n        if it:\n            out.append(str(it))\n    return out\n"
+                "def short_y(x):\n    a = x + 1\n    del a\n    yield x\n"
+                "def med_y(x):\n    a = [x]\n    b = {x}\n    yield (a, b)\n"
+                "def long_y(x):\n    a = x + 1\n    b = a * 2\n    c = b - 3\n    d = c / 4\n    e = d // 5\n    f = e % 6\n    g = f ** 7\n    h = g | 8\n    del a\n    yield h\n"
             ),
             "src/pkg/y.py": "def dup_local(v):\n    return v + 2\n",
         },

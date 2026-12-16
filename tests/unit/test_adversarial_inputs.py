@@ -201,3 +201,30 @@ def test_indexer_gitignore_excludes_and_external_targets(
     # OSError reading .gitignore returns []
     with patch.object(Path, "read_text", side_effect=OSError("denied")):
         assert _load_gitignore_patterns(proj) == []
+
+
+def test_indexer_prunes_venv_pyvenv_cfg_and_caches(
+    tmp_path: Path,
+    write_files: Callable[[Path, dict[str, str | bytes]], None],
+) -> None:
+    from pare_py.config import PareConfig
+    from pare_py.index import build_repo_index
+
+    proj = tmp_path / "venv_proj"
+    write_files(
+        proj,
+        {
+            "src/pkg/__init__.py": "",
+            "src/pkg/app.py": "X = 1\n",
+            ".venv/lib/site-packages/huge.py": "Y = 2\n",
+            "custom_env/pyvenv.cfg": "home = /usr/bin\n",
+            "custom_env/lib/site.py": "Z = 3\n",
+            "pkg.egg-info/meta.py": "M = 4\n",
+            ".mypy_cache/cached.py": "C = 5\n",
+        },
+    )
+    # Even with empty exclude list, virtualenvs, pyvenv.cfg dirs, and caches MUST be pruned
+    cfg = PareConfig(root=proj, exclude=[])
+    idx = build_repo_index(cfg, targets=[proj])
+    rels = [f.rel_path for f in idx.files]
+    assert rels == ["src/pkg/__init__.py", "src/pkg/app.py"]
