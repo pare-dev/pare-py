@@ -71,6 +71,24 @@ def render_text(report: Report) -> str:
         lines.append(f"{d.file}:{d.line}:{d.col} [{label}] {d.rule_id}: {d.message}{suffix}")
         if d.hint:
             lines.append(f"  hint: {d.hint}")
+    if report.coverage_summary is not None:
+        cov = report.coverage_summary
+        lines.append("Coverage summary:")
+        for f in cov.files:
+            missing = (
+                f" | uncovered lines: {', '.join(str(n) for n in f.uncovered_lines)}"
+                if f.uncovered_lines
+                else ""
+            )
+            lines.append(
+                f"  {f.file}: lines {f.lines_covered}/{f.lines_total} ({f.line_percent:.1f}%), "
+                f"branches {f.branches_covered}/{f.branches_total} ({f.branch_percent:.1f}%)"
+                f"{missing}"
+            )
+        lines.append(
+            f"  TOTAL: lines {cov.lines_covered}/{cov.lines_total} ({cov.line_percent:.1f}%), "
+            f"branches {cov.branches_covered}/{cov.branches_total} ({cov.branch_percent:.1f}%)"
+        )
     s = report.summary
     lines.append(
         f"pare-py: {s.errors} error(s), {s.strong_warnings} strong warning(s), "

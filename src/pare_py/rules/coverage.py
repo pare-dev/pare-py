@@ -14,7 +14,14 @@ from typing import Any
 
 from pare_py.config import ConfigError, PareConfig
 from pare_py.index import RepoIndex
-from pare_py.models import SEVERITY_TO_STRENGTH, Diagnostic, make_fingerprint, normalize_severity
+from pare_py.models import (
+    SEVERITY_TO_STRENGTH,
+    CoverageSummary,
+    Diagnostic,
+    FileCoverageSummary,
+    make_fingerprint,
+    normalize_severity,
+)
 
 
 @dataclass(frozen=True)
@@ -437,16 +444,18 @@ def format_line_ranges(lines: list[int] | set[int]) -> str:
     return ", ".join(ranges)
 
 
-def run_coverage_rules(index: RepoIndex, config: PareConfig) -> list[Diagnostic]:
-    """Evaluate coverage/project-floor and coverage/file-floor against coverage.json if present."""
+def run_coverage_rules_with_summary(
+    index: RepoIndex, config: PareConfig
+) -> tuple[list[Diagnostic], CoverageSummary | None]:
+    """Evaluate coverage/* rules and build a default per-file CoverageSummary when ingested."""
     proj_level = config.effective_rule_level("coverage/project-floor")
     file_level = config.effective_rule_level("coverage/file-floor")
     if proj_level is None and file_level is None:
-        return []
+        return [], None
 
     artifact_path = (index.root / config.coverage_artifact).resolve()
     if not artifact_path.is_file():
-        return []
+        return [], None
 
     try:
         payload = json.loads(artifact_path.read_text(encoding="utf-8"))
@@ -461,6 +470,11 @@ def run_coverage_rules(index: RepoIndex, config: PareConfig) -> list[Diagnostic]
     env.update(config.coverage_env)
 
     diagnostics: list[Diagnostic] = []
+    file_summaries: list[FileCoverageSummary] = []
+    total_lines_cov = 0
+    total_lines_num = 0
+    total_branches_cov = 0
+    total_branches_num = 0
     total_covered = 0
     total_num = 0
 
@@ -483,11 +497,38 @@ def run_coverage_rules(index: RepoIndex, config: PareConfig) -> list[Diagnostic]
             if isinstance(b, list) and len(b) == 2 and not mask.is_branch_inactive(b[0], b[1])
         ]
 
-        covered = len(executed) + len(executed_branches)
-        denom = covered + len(missing) + len(missing_branches)
+        lines_cov = len(executed)
+        lines_tot = lines_cov + len(missing)
+        line_pct = 100.0 if lines_tot == 0 else (lines_cov / lines_tot) * 100.0
+
+        br_cov = len(executed_branches)
+        br_tot = br_cov + len(missing_branches)
+        br_pct = 100.0 if br_tot == 0 else (br_cov / br_tot) * 100.0
+
+        total_lines_cov += lines_cov
+        total_lines_num += lines_tot
+        total_branches_cov += br_cov
+        total_branches_num += br_tot
+
+        covered = lines_cov + br_cov
+        denom = lines_tot + br_tot
         total_covered += covered
         total_num += denom
         pct = 100.0 if denom == 0 else (covered / denom) * 100.0
+
+        norm_rel = rel_key.replace("\\", "/")
+        file_summaries.append(
+            FileCoverageSummary(
+                file=norm_rel,
+                lines_covered=lines_cov,
+                lines_total=lines_tot,
+                line_percent=line_pct,
+                branches_covered=br_cov,
+                branches_total=br_tot,
+                branch_percent=br_pct,
+                uncovered_lines=sorted(missing),
+            )
+        )
 
         if file_level is not None and pct < config.file_min:
             sev = normalize_severity(file_level)
@@ -497,14 +538,14 @@ def run_coverage_rules(index: RepoIndex, config: PareConfig) -> list[Diagnostic]
                     rule_id="coverage/file-floor",
                     severity=sev,
                     strength=SEVERITY_TO_STRENGTH[sev],
-                    file=rel_key.replace("\\", "/"),
+                    file=norm_rel,
                     line=first_missing,
                     col=1,
                     message=(
                         f"File coverage {pct:.1f}% is below floor {config.file_min:.1f}% "
                         f"(missing lines: {format_line_ranges(missing) or 'branch-only'})"
                     ),
-                    fingerprint=make_fingerprint("coverage/file-floor", rel_key.replace("\\", "/")),
+                    fingerprint=make_fingerprint("coverage/file-floor", norm_rel),
                     hint="Add tests for active branches or configure [rules.coverage.env].",
                 )
             )
@@ -528,7 +569,23 @@ def run_coverage_rules(index: RepoIndex, config: PareConfig) -> list[Diagnostic]
             )
         )
 
-    return diagnostics
+    cov_summary = CoverageSummary(
+        files=file_summaries,
+        lines_covered=total_lines_cov,
+        lines_total=total_lines_num,
+        line_percent=100.0 if total_lines_num == 0 else (total_lines_cov / total_lines_num) * 100.0,
+        branches_covered=total_branches_cov,
+        branches_total=total_branches_num,
+        branch_percent=(
+            100.0 if total_branches_num == 0 else (total_branches_cov / total_branches_num) * 100.0
+        ),
+    )
+    return diagnostics, cov_summary
+
+
+def run_coverage_rules(index: RepoIndex, config: PareConfig) -> list[Diagnostic]:
+    """Evaluate coverage/project-floor and coverage/file-floor against coverage.json if present."""
+    return run_coverage_rules_with_summary(index, config)[0]
 
 
 __all__ = [
@@ -538,4 +595,5 @@ __all__ = [
     "eval_guard_expr",
     "format_line_ranges",
     "run_coverage_rules",
+    "run_coverage_rules_with_summary",
 ]

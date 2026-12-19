@@ -107,12 +107,63 @@ class Summary:
 
 
 @dataclass(frozen=True)
+class FileCoverageSummary:
+    """Per-file coverage summary matching pare-spec ERGONOMICS-DRAFT."""
+
+    file: str
+    lines_covered: int
+    lines_total: int
+    line_percent: float
+    branches_covered: int
+    branches_total: int
+    branch_percent: float
+    uncovered_lines: list[int] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "file": self.file,
+            "lines_covered": self.lines_covered,
+            "lines_total": self.lines_total,
+            "line_percent": round(self.line_percent, 2),
+            "branches_covered": self.branches_covered,
+            "branches_total": self.branches_total,
+            "branch_percent": round(self.branch_percent, 2),
+            "uncovered_lines": list(self.uncovered_lines),
+        }
+
+
+@dataclass(frozen=True)
+class CoverageSummary:
+    """Project-wide and per-file coverage summary attached when coverage is ingested."""
+
+    files: list[FileCoverageSummary]
+    lines_covered: int
+    lines_total: int
+    line_percent: float
+    branches_covered: int
+    branches_total: int
+    branch_percent: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "files": [f.to_dict() for f in self.files],
+            "lines_covered": self.lines_covered,
+            "lines_total": self.lines_total,
+            "line_percent": round(self.line_percent, 2),
+            "branches_covered": self.branches_covered,
+            "branches_total": self.branches_total,
+            "branch_percent": round(self.branch_percent, 2),
+        }
+
+
+@dataclass(frozen=True)
 class Report:
     """Top-level report envelope matching pare-report.schema.json (v0.1)."""
 
     tool_version: str
     spec_ref: str
     diagnostics: list[Diagnostic] = field(default_factory=list)
+    coverage_summary: CoverageSummary | None = None
     schema_version: str = "0.1"
     tool: str = "pare-py"
 
@@ -144,7 +195,7 @@ class Report:
         )
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "schema_version": self.schema_version,
             "tool": self.tool,
             "tool_version": self.tool_version,
@@ -152,13 +203,18 @@ class Report:
             "summary": self.summary.to_dict(),
             "diagnostics": [d.to_dict() for d in self.diagnostics],
         }
+        if self.coverage_summary is not None:
+            payload["coverage_summary"] = self.coverage_summary.to_dict()
+        return payload
 
 
 __all__ = [
     "FINGERPRINT_RE",
     "RULE_ID_RE",
     "SEVERITY_TO_STRENGTH",
+    "CoverageSummary",
     "Diagnostic",
+    "FileCoverageSummary",
     "Report",
     "Severity",
     "Strength",

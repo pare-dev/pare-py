@@ -19,7 +19,7 @@ from pare_py.report import (
     render_text,
     save_baseline,
 )
-from pare_py.rules import run_all_rules
+from pare_py.rules import run_all_rules, run_all_rules_with_coverage
 from pare_py.skill_install import install_skill
 
 
@@ -49,6 +49,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Override [rules.dedup].method_mode.",
     )
     p_check.add_argument("--no-baseline", action="store_true", help="Ignore .pare-baseline.json.")
+    p_check.add_argument(
+        "--coverage", type=str, default=None, help="Path to coverage.json artifact."
+    )
+    p_check.add_argument(
+        "--show-missing",
+        action="store_true",
+        help="Show per-file missing line numbers (enabled by default when coverage is ingested).",
+    )
 
     # affected
     p_aff = sub.add_parser("affected", help="List tests impacted by changed source files.")
@@ -95,6 +103,8 @@ def _apply_cli_overrides(config: PareConfig, args: argparse.Namespace) -> PareCo
         config.ignore = list(args.ignore)
     if getattr(args, "dedup_methods", None):
         config.method_mode = args.dedup_methods
+    if getattr(args, "coverage", None):
+        config.coverage_artifact = args.coverage
     return config
 
 
@@ -181,14 +191,19 @@ def main(argv: list[str] | None = None) -> int:
         config = _apply_cli_overrides(config, args)
         try:
             index = build_repo_index(config, targets=target_paths)
-            diagnostics = run_all_rules(index, config)
+            diagnostics, cov_summary = run_all_rules_with_coverage(index, config)
             if not args.no_baseline and config.baseline:
                 baseline_entries = load_baseline(config.root / config.baseline)
                 diagnostics = filter_baseline(diagnostics, baseline_entries)
         except ConfigError as exc:
             print(f"pare-py: config error: {exc}", file=sys.stderr)
             return 2
-        report = Report(tool_version=__version__, spec_ref=SPEC_REF, diagnostics=diagnostics)
+        report = Report(
+            tool_version=__version__,
+            spec_ref=SPEC_REF,
+            diagnostics=diagnostics,
+            coverage_summary=cov_summary,
+        )
         if args.format == "json":
             sys.stdout.write(render_json(report))
         elif args.format == "sarif":

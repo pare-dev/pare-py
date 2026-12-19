@@ -158,3 +158,20 @@ def test_json_report_matches_schema(tmp_path: Path, capsys: pytest.CaptureFixtur
     out = capsys.readouterr().out
     payload = json.loads(out)
     jsonschema.validate(instance=payload, schema=schema)
+
+
+def test_tautological_check_conformance() -> None:
+    from pare_py.rules.hygiene import _has_tautological_assert
+
+    case_file = CONFORMANCE_DIR / "tautological-check.json"
+    if not case_file.is_file():
+        pytest.skip("tautological-check.json not present in sibling pare-spec")
+    suite = json.loads(case_file.read_text(encoding="utf-8"))
+    for case in suite["cases"]:
+        if "expr" not in case:
+            continue
+        expr = case["expr"]
+        stmt = expr if expr.startswith("assert ") else f"assert {expr}"
+        fn = ast.parse(f"def test_case(x, got, want):\n    {stmt}\n").body[0]
+        assert isinstance(fn, ast.FunctionDef)
+        assert (_has_tautological_assert(fn) is not None) is case["expected_violation"]
